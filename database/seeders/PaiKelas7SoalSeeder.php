@@ -8,7 +8,8 @@ namespace Database\Seeders;
  * Kelas : VII  (tabel `soal` tidak punya kolom kelas; kelas dipakai saat membuat ujian)
  * Guru  : NIP 198203142010012025
  *
- * Susunan: 20 PG (poin 1) + 5 PG kompleks (poin 2) + 5 Benar/Salah (poin 3).
+ * Susunan: 17 PG (poin 1) + 5 PG kompleks (poin 2) + 5 Benar/Salah (poin 3) = 27 soal.
+ * Soal bergambar dilewati (nomor asli PG 14, 18, 19). Penomoran komentar PG mengikuti nomor di file soal.
  *
  * Jalankan: php artisan db:seed --class=PaiKelas7SoalSeeder
  * Aman dijalankan berulang (duplikat dicek lewat mapel_id + pertanyaan + stimulus).
@@ -23,7 +24,7 @@ class PaiKelas7SoalSeeder extends BaseSoalSeeder
         $soal = [
 
             // =====================================================
-            // A. PILIHAN GANDA (poin 1) - 20 soal
+            // A. PILIHAN GANDA (poin 1) - 17 soal (PG 14, 18, 19 dilewati: bergambar)
             // =====================================================
 
             // PG 1
@@ -219,19 +220,6 @@ class PaiKelas7SoalSeeder extends BaseSoalSeeder
                 'Fatimah terpilih menjadi ketua kelompok dalam kegiatan membersihkan lingkungan sekolah. Ia membagi tugas kepada teman-temannya dan ikut bekerja membersihkan kelas. Namun, beberapa temannya tidak memberikan pujian atas kerja kerasnya. Meskipun demikian, Fatimah tetap melaksanakan tugas dengan sungguh-sungguh karena ingin mendapatkan rida Allah SWT, bukan pujian dari orang lain.'
             ),
 
-            // PG 14 (soal bergambar: gambar ditambahkan manual)
-            $this->pg(
-                'Gambar di bawah ini menunjukkan tiga jenis sujud di luar rukun salat. Manakah pernyataan yang paling tepat tentang gambar tersebut?',
-                [
-                    'A' => "Sujud syukur dilakukan ketika melaksanakan salat, sujud sahwi ketika membaca Al-Qur'an, dan sujud tilawah ketika memperoleh nikmat.",
-                    'B' => 'Sujud syukur dilakukan ketika membaca ayat sajdah, sujud sahwi ketika mendapat kabar gembira, dan sujud tilawah ketika lupa rakaat salat.',
-                    'C' => 'Sujud syukur dilakukan ketika lupa dalam salat, sujud sahwi ketika memperoleh nikmat, dan sujud tilawah ketika mendapatkan musibah.',
-                    'D' => 'Sujud syukur dilakukan ketika memperoleh nikmat, sujud sahwi karena lupa atau ragu dalam salat, dan sujud tilawah ketika membaca atau mendengar ayat sajdah.',
-                ],
-                'D',
-                'Perhatikan gambar ilustrasi berikut!' // TODO: tambahkan gambar tiga jenis sujud secara manual
-            ),
-
             // PG 15
             $this->pg(
                 'Berdasarkan ilustrasi tersebut, faktor utama yang mendorong perkembangan ilmu pengetahuan pada masa Dinasti Umayyah adalah ....',
@@ -276,33 +264,6 @@ class PaiKelas7SoalSeeder extends BaseSoalSeeder
                 . "2. Membaca, memahami, dan menghafalkan hadis tentang iman dapat menambah pengetahuan agama.\n"
                 . "3. Bergaul dengan teman yang mengajak melakukan perbuatan buruk dapat memperkuat keimanan.\n"
                 . "4. Membiasakan membaca Al-Qur'an, berzikir, dan melakukan amal saleh merupakan cara menjaga keimanan."
-            ),
-
-            // PG 18 (soal bergambar: gambar ditambahkan manual)
-            $this->pg(
-                'Berdasarkan ilustrasi tersebut, sikap yang paling tepat menunjukkan penerapan makna ikhlas adalah ....',
-                [
-                    'A' => 'Riko menceritakan semua kebaikannya agar mendapatkan pujian dari orang lain.',
-                    'B' => 'Riko berhenti berbuat baik karena tidak mendapatkan pujian dari teman-temannya.',
-                    'C' => 'Riko tetap membantu temannya meskipun tidak ada orang yang melihat karena mengharapkan rida Allah SWT.',
-                    'D' => 'Riko hanya membantu orang lain ketika ada orang yang melihat perbuatannya.',
-                ],
-                'C',
-                "Perhatikan gambar di bawah ini!\n"  // TODO: tambahkan gambar ilustrasi ikhlas secara manual
-                . "Riko melakukan kegiatan membantu sesama. Ia menyadari bahwa berbuat baik seharusnya dilakukan karena Allah SWT, bukan untuk mendapatkan pujian."
-            ),
-
-            // PG 19 (soal bergambar: gambar ditambahkan manual)
-            $this->pg(
-                'Pernyataan yang tepat mengenai perbedaan sebab pelaksanaan kedua sujud tersebut adalah ....',
-                [
-                    'A' => 'Sujud syukur dilakukan setelah selesai salat, sedangkan sujud tilawah dilakukan karena mendengar hadis.',
-                    'B' => 'Sujud syukur dilakukan karena merasa khawatir, sedangkan sujud tilawah dilakukan karena mendapatkan hadiah.',
-                    'C' => 'Sujud syukur dilakukan karena lupa dalam salat, sedangkan sujud tilawah dilakukan karena memperoleh kabar gembira.',
-                    'D' => 'Sujud syukur dilakukan karena memperoleh nikmat, sedangkan sujud tilawah dilakukan karena membaca atau mendengar ayat sajdah.',
-                ],
-                'D',
-                'Perhatikan gambar di bawah ini!' // TODO: tambahkan gambar sujud syukur secara manual
             ),
 
             // PG 20
@@ -428,7 +389,7 @@ class PaiKelas7SoalSeeder extends BaseSoalSeeder
                 [
                     ['Ahmad melakukan sujud sahwi karena lupa melaksanakan tasyahud awal dalam salat.', true],
                     ['Sujud sahwi dilakukan ketika seseorang sengaja meninggalkan salah satu gerakan salat karena tidak ingin melaksanakannya.', false],
-                    ['Salah satu bacaan sujud sahwi adalah Subhaana man laa yanaamu wa laa yashuu.', true],
+                    ['Salah satu bacaan sujud sahwi adalah (Subhaana man laa yanaamu wa laa yashuu).', true],
                 ]
             ),
 
