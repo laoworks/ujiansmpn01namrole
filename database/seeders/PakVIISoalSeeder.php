@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Soal Sumatif Akhir Semester Ganjil 2026/2027
  * Mapel : Pendidikan Agama Kristen & Budi Pekerti | Kelas VII | SMP Negeri 01 Namrole
- * Guru  : Yulita Huwae, S.Pd.K., Gr. (users.id = 34, NIP 198407072015042001)
+ * Guru  : akun dengan username/NIP 1984070720150420011 (di dump SQL lama tercatat 198407072015042001, Yulita Huwae)
  *
  * PERHATIAN: file kunci jawaban dari guru HANYA berisi jawaban PG no. 1-6.
  * Kunci PG no. 7-20, PG kompleks, dan benar/salah di bawah ini adalah KUNCI SEMENTARA
@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class PakVIISoalSeeder extends Seeder
 {
-    private const USERNAME_GURU = '198407072015042001';
+    private const USERNAME_GURU = '1984070720150420011';
 
     public function run(): void
     {
