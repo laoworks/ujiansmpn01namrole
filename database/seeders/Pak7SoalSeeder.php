@@ -18,7 +18,7 @@ class Pak7SoalSeeder extends BaseSoalSeeder
     private const MAPEL = "Pendidikan Agama Kristen & Budi Pekerti";
 
     // users.username (role guru, aktif). Di dump: Yulita Huwae, S.Pd.K., Gr. (id 34).
-    private const GURU  = '198407072015042001';
+    private const GURU  = '1984070720150420011';
 
     public function run(): void
     {
