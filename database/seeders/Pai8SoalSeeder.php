@@ -14,10 +14,10 @@ class Pai8SoalSeeder extends BaseSoalSeeder
     // sesuai mapel.nama di database (di dokumen sumber tertulis "Pendidika Agama Islam"/"PAI")
     private const MAPEL = 'Pendidikan Agama Islam & Budi Pekerti';
 
-    // users.username (role guru, aktif): Ittihad Ren'el, S.Pd.I., Gr. (id 36).
-    // Catatan: username yang diketik pengguna 1982031420100120251 (19 digit) tidak ada di database;
-    // yang ada 198203142010012025 (18 digit). Ubah di sini bila ternyata bukan guru yang dimaksud.
-    private const GURU  = '198203142010012025';
+    // users.username (role guru, aktif) sesuai permintaan: 1982031420100120251.
+    // Di dump SQL yang dikirim, username ini belum ada (yang mirip: 198203142010012025, id 36).
+    // Pastikan guru dengan username ini sudah ada di database, role guru, dan is_active = 1.
+    private const GURU  = '1982031420100120251';
 
     public function run(): void
     {
