@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * Komposisi: 20 PG, 5 PG kompleks, 5 benar/salah (kunci diambil dari file
  * KUNCI_JAWABAN_PAI_KELAS_VIII__1_.docx).
  *
- * Guru  : NIP 1982031420100120251
+ * Guru  : NIP 1982031420100120251 (id user 612)
  *
  * GAMBAR: tidak ada soal yang membutuhkan gambar.
  *
@@ -20,13 +20,13 @@ use Illuminate\Support\Facades\DB;
  */
 class PaiVIIISoalSeeder extends Seeder
 {
-    /** Guru: NIP 1982031420100120251 (sesuai yang diberikan; NIP standar 18 digit, mohon dicek). */
+    /** Guru: NIP 1982031420100120251. */
     private const USERNAME_GURU = '1982031420100120251';
 
     public function run(): void
     {
-        // Nama mapel di tabel `mapel` diasumsikan "Pendidikan Agama Islam". Sesuaikan jika berbeda (mis. "PAI").
-        $this->simpan('Pendidikan Agama Islam', array_merge(
+        // Nama mapel di tabel `mapel` (id 10): "Pendidikan Agama Islam & Budi Pekerti".
+        $this->simpan('Pendidikan Agama Islam & Budi Pekerti', array_merge(
             $this->soalPg(),
             $this->soalPgKompleks(),
             $this->soalBenarSalah(),
