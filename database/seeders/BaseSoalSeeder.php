@@ -4,8 +4,6 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -82,27 +80,6 @@ abstract class BaseSoalSeeder extends Seeder
             'opsi'       => $opsi,
             'kunci'      => $kunci,
         ];
-    }
-
-    /**
-     * Salin gambar dari database/seeders/files/<$sumber> ke disk "public"
-     * (storage/app/public/soal/<nama file>) dan kembalikan path untuk kolom `gambar`.
-     * Butuh `php artisan storage:link` agar gambar terbaca dari web.
-     */
-    protected function gambar(string $sumber): ?string
-    {
-        $asal = database_path('seeders/files/' . $sumber);
-        if (!File::exists($asal)) {
-            $this->command?->warn("Gambar tidak ditemukan: {$asal} (soal disimpan tanpa gambar)");
-            return null;
-        }
-
-        $tujuan = 'soal/' . basename($sumber);
-        if (!Storage::disk('public')->exists($tujuan)) {
-            Storage::disk('public')->put($tujuan, File::get($asal));
-        }
-
-        return $tujuan;
     }
 
     // ---------------------------------------------------------------
