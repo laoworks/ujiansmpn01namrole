@@ -151,6 +151,11 @@
     function antiCurang(init) {
         const csrf = () => document.querySelector('meta[name=csrf-token]').content;
 
+        // ID unik per kejadian: bila laporan dikirim ulang karena jaringan, server hanya menghitung sekali
+        const idKejadian = () => (window.crypto && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : Date.now().toString(36) + Math.random().toString(36).slice(2);
+
         return {
             pel: { jumlah: init.pelanggaran, batas: init.batas },
             layar: '',            // '' | 'mulai' | 'peringatan'
@@ -169,26 +174,45 @@
                 // jadi keduanya hanya aktif di browser biasa.
                 const diAplikasi = /UjianApp\//.test(navigator.userAgent);
 
+                // HP/tablet: blur dan keluar layar penuh tidak andal (bilah notifikasi, keyboard, gestur)
+                const layarSentuh = window.matchMedia('(pointer: coarse)').matches;
+
                 if (!diAplikasi) {
+                    let hiddenSejak = 0;
+                    let timerBlur = null;
+
                     document.addEventListener('visibilitychange', () => {
                         if (document.hidden) {
-                            this.pelanggaran('keluar_halaman', 'Berpindah tab atau aplikasi');
-                        } else if (this.pel.batas > 0 && this.pel.jumlah >= this.pel.batas) {
+                            hiddenSejak = Date.now();
+                            return;
+                        }
+                        const lama = hiddenSejak ? Date.now() - hiddenSejak : 0;
+                        hiddenSejak = 0;
+
+                        if (this.pel.batas > 0 && this.pel.jumlah >= this.pel.batas) {
                             this.menutup = true;
                             window.location.href = init.urlSelesai;
+                        } else if (lama >= 3000) {   // kurang dari 3 detik tidak dihitung
+                            this.pelanggaran('keluar_halaman', 'Berpindah tab atau aplikasi');
                         }
                     });
 
-                    // Pemeriksaan fokus ditunda sebentar agar dialog tidak memicu pelanggaran palsu
-                    window.addEventListener('blur', () => {
-                        setTimeout(() => {
-                            if (!document.hasFocus()) this.pelanggaran('keluar_halaman', 'Jendela ujian kehilangan fokus');
-                        }, 400);
-                    });
+                    // Blur hanya untuk perangkat dengan mouse; ditunda agar dialog tidak memicu pelanggaran palsu
+                    if (!layarSentuh) {
+                        window.addEventListener('blur', () => {
+                            clearTimeout(timerBlur);
+                            timerBlur = setTimeout(() => {
+                                if (!document.hasFocus() && !document.hidden) {
+                                    this.pelanggaran('keluar_halaman', 'Jendela ujian kehilangan fokus');
+                                }
+                            }, 2000);
+                        });
+                        window.addEventListener('focus', () => clearTimeout(timerBlur));
+                    }
                 }
 
                 document.addEventListener('fullscreenchange', () => {
-                    if (!document.fullscreenElement && this.bisaFullscreen && !this.menutup) {
+                    if (!document.fullscreenElement && this.bisaFullscreen && !this.menutup && !layarSentuh) {
                         this.pelanggaran('keluar_layar_penuh', 'Keluar dari layar penuh');
                     }
                 });
@@ -248,7 +272,7 @@
                     this.pesanPel = pesan;
                 }
 
-                const dialihkan = await this.lapor(jenis, ket);
+                const dialihkan = await this.lapor(jenis, ket, idKejadian());
 
                 // Cadangan: batas tercapai tetapi laporan gagal/belum menutup sesi di server
                 if (capaiBatas && !dialihkan) {
@@ -258,34 +282,45 @@
             },
 
             // Mengembalikan true jika halaman dialihkan (ujian sudah berakhir di server)
-            async lapor(jenis, ket) {
+            async lapor(jenis, ket, kid) {
+                kid = kid || idKejadian();
+                const ctl = new AbortController();
+                const timer = setTimeout(() => ctl.abort(), 10000);
                 try {
                     const r = await fetch(init.urlLapor, {
                         method: 'POST',
                         keepalive: true,
+                        signal: ctl.signal,
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json',
                             'X-CSRF-TOKEN': csrf(),
+                            'X-Kunci-Sesi': init.kunci,
                         },
-                        body: JSON.stringify({ jenis: jenis, keterangan: ket }),
+                        body: JSON.stringify({ jenis: jenis, keterangan: ket, kejadian: kid }),
                     });
                     if (r.status === 410) { this.menutup = true; window.location.href = init.urlSelesai; return true; }
-                    if (r.status === 403) { this.menutup = true; window.location.href = init.urlDashboard; return true; }
-                    if (!r.ok) throw new Error('gagal');
+                    if (r.status === 409) { this.menutup = true; window.location.href = init.urlDashboard; return true; }
+                    if (r.status === 403) { this.ditolak = 'perangkat'; return false; }
+                    if (r.status === 401) { this.ditolak = 'login'; return false; }
+                    if (r.status === 422) return false;   // ditolak server, jangan diulang
+                    if (r.status === 419) { this.segarkanSesi(); throw new Error('csrf'); }
+                    if (!r.ok) throw new Error('gagal'); // 429/5xx: diulang
                     const d = await r.json();
                     this.pel.jumlah = d.jumlah;
                     if (d.selesai) { this.menutup = true; window.location.href = init.urlSelesai; return true; }
                     return false;
                 } catch (e) {
-                    if (this.antri.length < 50) this.antri.push({ jenis: jenis, ket: ket });
+                    if (this.antri.length < 50) this.antri.push({ jenis: jenis, ket: ket, kid: kid });
                     return false;
+                } finally {
+                    clearTimeout(timer);
                 }
             },
 
             kirimAntri() {
                 if (this.antri.length === 0) return;
-                this.antri.splice(0).forEach((x) => this.lapor(x.jenis, x.ket));
+                this.antri.splice(0).forEach((x) => this.lapor(x.jenis, x.ket, x.kid));
             },
 
             async masukLayarPenuh() {
@@ -310,6 +345,7 @@
     function halamanUjian(init) {
         const csrf = () => document.querySelector('meta[name=csrf-token]').content;
         const objek = (v) => (v && !Array.isArray(v) ? v : {});
+        const kunciLokal = 'ujian:' + init.urlJawab;
 
         // Menjaga layar tetap menyala (Screen Wake Lock API).
         // Disimpan di variabel biasa, bukan di state Alpine, karena objek bawaan browser
@@ -345,6 +381,10 @@
             waktu: '',
             status: 'tersimpan',   // 'tersimpan' | 'menyimpan' | 'gagal'
             tertunda: {},          // soal_id yang belum berhasil tersimpan
+            versi: {},             // soal_id -> versi jawaban terbaru
+            sedangKirim: false,
+            gagalBeruntun: 0,
+            ditolak: '',           // '' | 'perangkat' | 'login'
             panel: false,          // daftar nomor soal (laci di HP)
 
             get s() {
@@ -360,12 +400,15 @@
             },
 
             mulai() {
+                this.pulihkanLokal();
                 this.jagaUjian();
                 this.jagaLayar();
-                this.akhir = Date.now() + this.sisa * 1000;
+                // performance.now() tidak terpengaruh perubahan jam perangkat
+                this.akhir = performance.now() + this.sisa * 1000;
                 this.tick();
                 setInterval(() => this.tick(), 1000);
                 setInterval(() => this.ulangiTertunda(), 5000);
+                setInterval(() => this.segarkanSesi(), 30000);
             },
 
             // Layar tidak mati sampai ujian selesai.
@@ -375,7 +418,10 @@
                 nyalakanLayar();
 
                 document.addEventListener('visibilitychange', () => {
-                    if (!document.hidden && !this.menutup) nyalakanLayar();
+                    if (!document.hidden && !this.menutup) {
+                        nyalakanLayar();
+                        this.segarkanSesi(); // koreksi timer sesuai server saat kembali
+                    }
                 });
 
                 ['pointerdown', 'keydown'].forEach((n) => document.addEventListener(n, () => {
@@ -384,7 +430,7 @@
             },
 
             tick() {
-                this.sisa = Math.max(0, Math.round((this.akhir - Date.now()) / 1000));
+                this.sisa = Math.max(0, Math.round((this.akhir - performance.now()) / 1000));
                 const j = Math.floor(this.sisa / 3600);
                 const m = Math.floor((this.sisa % 3600) / 60);
                 const d = this.sisa % 60;
@@ -394,6 +440,7 @@
                 if (this.sisa <= 0 && !this.menutup) {
                     this.menutup = true;
                     lepasLayar();
+                    this.isiForm();
                     document.getElementById('form-kirim').submit();
                 }
             },
@@ -448,17 +495,65 @@
                 this.simpan(id);
             },
 
-            async simpan(id) {
+            // ---------- Penyimpanan jawaban: antrean berurutan ----------
+
+            simpan(id) {
+                this.versi[id] = (this.versi[id] || 0) + 1;
                 this.tertunda[id] = true;
                 this.status = 'menyimpan';
+                this.cadangLokal();
+                this.jalankanAntrian();
+            },
+
+            ulangiTertunda() {
+                if (Object.keys(this.tertunda).length) this.jalankanAntrian();
+            },
+
+            // Satu request pada satu waktu, jadi jawaban lama tidak bisa menimpa jawaban baru
+            async jalankanAntrian() {
+                if (this.sedangKirim) return;
+                this.sedangKirim = true;
+                try {
+                    while (Object.keys(this.tertunda).length && !this.menutup) {
+                        const id = Object.keys(this.tertunda)[0];
+                        const v = this.versi[id];
+                        const hasil = await this.kirimSatu(isNaN(id) ? id : Number(id));
+
+                        if (hasil === 'berhenti') return;
+                        if (hasil === 'buang') { delete this.tertunda[id]; this.cadangLokal(); continue; }
+
+                        if (hasil === true) {
+                            // Hanya hapus bila jawaban tidak berubah selama request berjalan
+                            if (this.versi[id] === v) delete this.tertunda[id];
+                            this.gagalBeruntun = 0;
+                            this.ditolak = '';
+                            this.cadangLokal();
+                        } else {
+                            this.gagalBeruntun++;
+                            this.status = 'gagal';
+                            const jeda = Math.min(15000, 1000 * 2 ** Math.min(this.gagalBeruntun, 4));
+                            await new Promise((r) => setTimeout(r, jeda));
+                        }
+                    }
+                    this.status = Object.keys(this.tertunda).length ? 'gagal' : 'tersimpan';
+                } finally {
+                    this.sedangKirim = false;
+                }
+            },
+
+            // Mengembalikan true | false | 'berhenti' | 'buang'
+            async kirimSatu(id) {
+                const ctl = new AbortController();
+                const timer = setTimeout(() => ctl.abort(), 12000);   // jangan menggantung
                 try {
                     const r = await fetch(init.urlJawab, {
                         method: 'POST',
-                        keepalive: true,
+                        signal: ctl.signal,
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json',
                             'X-CSRF-TOKEN': csrf(),
+                            'X-Kunci-Sesi': init.kunci,
                         },
                         body: JSON.stringify({
                             soal_id: id,
@@ -466,18 +561,72 @@
                             ragu: !!this.ragu[id],
                         }),
                     });
-                    if (r.status === 410) { this.menutup = true; window.location.href = init.urlSelesai; return; }
-                    if (r.status === 403) { this.menutup = true; window.location.href = init.urlDashboard; return; }
-                    if (!r.ok) throw new Error('gagal');
-                    delete this.tertunda[id];
-                    this.status = Object.keys(this.tertunda).length ? 'gagal' : 'tersimpan';
+                    if (r.status === 410) { this.menutup = true; window.location.href = init.urlSelesai; return 'berhenti'; }
+                    if (r.status === 409) { this.menutup = true; window.location.href = init.urlDashboard; return 'berhenti'; }
+                    if (r.status === 403) { this.ditolak = 'perangkat'; return false; }
+                    if (r.status === 401) { this.ditolak = 'login'; return false; }
+                    if (r.status === 419) { await this.segarkanSesi(); return false; }
+                    if (r.status === 422) return 'buang';   // ditolak server, jangan memblokir antrean
+                    if (!r.ok) return false;
+                    return true;
                 } catch (e) {
-                    this.status = 'gagal';
+                    return false;
+                } finally {
+                    clearTimeout(timer);
                 }
             },
 
-            ulangiTertunda() {
-                Object.keys(this.tertunda).forEach((id) => this.simpan(isNaN(id) ? id : Number(id)));
+            // ---------- Heartbeat: jaga sesi, segarkan CSRF, sinkron timer ----------
+
+            async segarkanSesi() {
+                try {
+                    const r = await fetch(init.urlPing, {
+                        headers: { 'Accept': 'application/json', 'X-Kunci-Sesi': init.kunci },
+                    });
+                    if (r.status === 401) { this.ditolak = 'login'; return; }
+                    if (r.status === 409) { this.menutup = true; window.location.href = init.urlDashboard; return; }
+                    if (!r.ok) return;
+                    const d = await r.json();
+                    if (d.csrf) {
+                        document.querySelector('meta[name=csrf-token]').content = d.csrf;
+                        const f = document.querySelector('#form-kirim input[name=_token]');
+                        if (f) f.value = d.csrf;
+                    }
+                    if (typeof d.sisa === 'number') this.akhir = performance.now() + d.sisa * 1000; // waktu ikut server
+                    if (d.selesai) { this.menutup = true; window.location.href = init.urlSelesai; }
+                } catch (e) {}
+            },
+
+            // ---------- Cadangan lokal: jawaban tidak hilang saat reload / HP mati ----------
+
+            cadangLokal() {
+                try {
+                    localStorage.setItem(kunciLokal, JSON.stringify({
+                        jawab: this.jawab, ragu: this.ragu, tertunda: this.tertunda,
+                    }));
+                } catch (e) {}
+            },
+
+            pulihkanLokal() {
+                try {
+                    const d = JSON.parse(localStorage.getItem(kunciLokal) || 'null');
+                    if (!d) return;
+                    Object.keys(d.tertunda || {}).forEach((id) => {
+                        this.jawab = { ...this.jawab, [id]: (d.jawab || {})[id] };
+                        this.ragu = { ...this.ragu, [id]: !!(d.ragu || {})[id] };
+                        this.tertunda[id] = true;
+                        this.versi[id] = 1;
+                    });
+                    if (Object.keys(this.tertunda).length) this.status = 'menyimpan';
+                } catch (e) {}
+            },
+
+            // Semua jawaban dikirim sekaligus saat menyelesaikan ujian (cadangan bila ada yang gagal tersimpan)
+            isiForm() {
+                try {
+                    document.getElementById('jawaban-json').value =
+                        JSON.stringify({ jawab: this.jawab, ragu: this.ragu });
+                } catch (e) {}
             },
 
             // Konfirmasi memakai SweetAlert (dengan cadangan confirm() bila Swal tidak termuat)
@@ -490,6 +639,7 @@
                 const kirimSekarang = () => {
                     this.menutup = true;
                     lepasLayar();
+                    this.isiForm();
                     document.getElementById('form-kirim').submit();
                 };
 
@@ -557,6 +707,11 @@
     <div x-show="status === 'gagal'" class="text-white text-sm text-center py-2 px-4" style="background: var(--bahaya);">
         Koneksi bermasalah. Jawaban dikirim ulang otomatis.
     </div>
+
+    <div x-show="ditolak" class="text-white text-sm text-center py-2 px-4" style="background: var(--bahaya);"
+         x-text="ditolak === 'login'
+            ? 'Sesi login habis. Jawaban Anda aman di perangkat ini. Muat ulang halaman, login kembali, lalu masuk ujian dengan QR.'
+            : 'Browser tidak dikenali server. Jawaban tetap tersimpan di perangkat. Hubungi pengawas.'"></div>
 
     <main class="w-full max-w-6xl mx-auto sm:px-5 sm:pt-5 pb-28 lg:pb-8 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_17rem] gap-4">
 
@@ -790,6 +945,8 @@
 
     <form id="form-kirim" method="POST" action="{{ route('siswa.ujian.kirim', $sesi) }}" class="hidden">
         @csrf
+        <input type="hidden" name="kunci" value="{{ $init['kunci'] }}">
+        <input type="hidden" name="jawaban_json" id="jawaban-json">
     </form>
 </body>
 </html>

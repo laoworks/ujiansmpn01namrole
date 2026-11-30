@@ -12,20 +12,26 @@ use App\Models\Soal;
 use App\Models\TokenUjian;
 use App\Models\Ujian;
 use App\Services\TandaTangan;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class UjianSiswaController extends Controller
 {
     /** Kejadian dalam beberapa detik pertama sejak sesi dimulai diabaikan */
     private const MASA_TENGGANG_DETIK = 10;
+
+    /** Toleransi (detik) setelah waktu habis untuk jawaban yang tertunda di browser */
+    private const TOLERANSI_KIRIM_DETIK = 120;
 
     public function index(Request $request): View
     {
@@ -154,7 +160,15 @@ class UjianSiswaController extends Controller
 
         $kunci = Str::random(40);
 
-        $sesi = DB::transaction(function () use ($ujian, $user, $kode, $sesi, $bag, $kunci, $klien, $lewatQr) {
+        // Siswa yang terlempar (sesi hilang, HP mati) boleh masuk lagi cukup dengan memindai QR.
+        // Perangkat lama otomatis tidak berlaku karena kunci diganti.
+        // Set 'izinkan_masuk_ulang_qr' => false di config/ujian.php bila pengawas harus selalu terlibat.
+        $masukUlangQr = $sesi
+            && $sesi->status === 'berlangsung'
+            && $lewatQr
+            && config('ujian.izinkan_masuk_ulang_qr', true);
+
+        $sesi = DB::transaction(function () use ($ujian, $user, $kode, $sesi, $bag, $kunci, $klien, $lewatQr, $masukUlangQr) {
             $token = TokenUjian::where('ujian_id', $ujian->id)
                 ->where('user_id', $user->id)
                 ->lockForUpdate()
@@ -173,7 +187,7 @@ class UjianSiswaController extends Controller
                 throw ValidationException::withMessages(['token' => 'Token salah.'])->errorBag($bag);
             }
 
-            if ($token->dipakai_at) {
+            if ($token->dipakai_at && ! $masukUlangQr) {
                 throw ValidationException::withMessages([
                     'token' => 'Anda sudah masuk ujian ini. Minta pengawas untuk mereset token Anda, lalu pindai QR lagi.',
                 ])->errorBag($bag);
@@ -329,6 +343,8 @@ class UjianSiswaController extends Controller
             'klien' => $sesi->klien,                          // 'app' | 'seb' | 'browser'
             'urlLapor' => route('siswa.ujian.lapor', $sesi),
             'urlKeluar' => route('siswa.ujian.keluar', $sesi),
+            'urlPing' => route('siswa.ujian.ping', $sesi),
+            'kunci' => $sesi->kunci,                          // dikirim lewat header agar tidak bergantung pada session
         ];
 
         return response()
@@ -345,8 +361,8 @@ class UjianSiswaController extends Controller
         $this->milik($sesi);
         $sesi->loadMissing('ujian');
 
-        // Perangkat lama (sesi sudah dilanjutkan di perangkat lain) ditolak
-        abort_unless($this->kunciValid($sesi), 403);
+        // Perangkat lama (sesi sudah dilanjutkan di perangkat lain) atau kunci tidak sah: 409
+        abort_unless($this->kunciValid($sesi), 409);
 
         if ($sesi->status !== 'berlangsung'
             || ! $sesi->ujian
@@ -368,10 +384,15 @@ class UjianSiswaController extends Controller
         $soal = Soal::with('opsi')->findOrFail($data['soal_id']);
         $jawaban = $this->bersihkan($soal, $request->input('jawaban'));
 
-        Jawaban::updateOrCreate(
-            ['sesi_ujian_id' => $sesi->id, 'soal_id' => $soal->id],
-            ['jawaban' => $jawaban, 'ragu' => $data['ragu']]
-        );
+        $cari = ['sesi_ujian_id' => $sesi->id, 'soal_id' => $soal->id];
+        $isi = ['jawaban' => $jawaban, 'ragu' => $data['ragu']];
+
+        try {
+            Jawaban::updateOrCreate($cari, $isi);
+        } catch (UniqueConstraintViolationException $e) {
+            // Dua request bersamaan membuat baris yang sama: perbarui yang sudah ada
+            Jawaban::where($cari)->first()?->update($isi);
+        }
 
         return response()->json(['ok' => true, 'sisa' => $sesi->sisaDetik()]);
     }
@@ -381,8 +402,7 @@ class UjianSiswaController extends Controller
         $this->milik($sesi);
         $sesi->loadMissing('ujian');
 
-        // Perangkat lama (sesi sudah dilanjutkan di perangkat lain) ditolak
-        abort_unless($this->kunciValid($sesi), 403);
+        abort_unless($this->kunciValid($sesi), 409);
 
         if ($sesi->periksaKedaluwarsa() || $sesi->status !== 'berlangsung') {
             return response()->json(['pesan' => 'Waktu ujian telah berakhir.'], 410);
@@ -402,7 +422,18 @@ class UjianSiswaController extends Controller
         $data = $request->validate([
             'jenis' => ['required', Rule::in(array_keys(LogPelanggaran::LABEL))],
             'keterangan' => ['nullable', 'string', 'max:200'],
+            'kejadian' => ['nullable', 'string', 'max:64'],
         ]);
+
+        // Laporan yang sama (dikirim ulang browser karena jaringan) hanya dihitung sekali
+        if (! empty($data['kejadian'])
+            && ! Cache::add('lapor:'.$sesi->id.':'.$data['kejadian'], 1, now()->addMinutes(10))) {
+            return response()->json([
+                'jumlah' => $sesi->log()->where('dihitung', true)->count(),
+                'batas' => $batas,
+                'selesai' => false,
+            ]);
+        }
 
         $dihitung = in_array($data['jenis'], LogPelanggaran::DIHITUNG, true);
 
@@ -433,16 +464,14 @@ class UjianSiswaController extends Controller
 
     /**
      * Siswa meninggalkan aplikasi/tab ujian.
-     * Dihitung sebagai pelanggaran; ujian selesai bila sudah mencapai batas
-     * (aplikasi/SEB = 1 kali, Chrome = 2 kali).
+     * Dihitung sebagai pelanggaran; ujian selesai bila sudah mencapai batas.
      */
     public function keluar(Request $request, SesiUjian $sesi): JsonResponse
     {
         $this->milik($sesi);
         $sesi->loadMissing('ujian');
 
-        // Perangkat lama (sesi sudah dilanjutkan di perangkat lain) ditolak
-        abort_unless($this->kunciValid($sesi), 403);
+        abort_unless($this->kunciValid($sesi), 409);
 
         // Sudah selesai atau kedaluwarsa: tidak ada yang perlu dilakukan
         if ($sesi->periksaKedaluwarsa() || $sesi->status !== 'berlangsung') {
@@ -490,9 +519,33 @@ class UjianSiswaController extends Controller
         ]);
     }
 
-    public function kirim(SesiUjian $sesi): RedirectResponse
+    /** Heartbeat: menjaga sesi tetap hidup, menyegarkan CSRF, dan menyinkronkan sisa waktu dengan server */
+    public function ping(SesiUjian $sesi): JsonResponse
     {
         $this->milik($sesi);
+        $sesi->loadMissing('ujian');
+
+        abort_unless($this->kunciValid($sesi), 409);
+
+        $sesi->periksaKedaluwarsa();
+
+        return response()->json([
+            'csrf' => csrf_token(),
+            'sisa' => $sesi->sisaDetik(),
+            'selesai' => $sesi->status !== 'berlangsung',
+        ]);
+    }
+
+    public function kirim(Request $request, SesiUjian $sesi): RedirectResponse
+    {
+        $this->milik($sesi);
+
+        // Jawaban yang gagal tersimpan satu per satu di browser tetap masuk sebelum dinilai
+        if ($sesi->status === 'berlangsung'
+            && $this->kunciValid($sesi)
+            && $request->filled('jawaban_json')) {
+            $this->simpanMassal($sesi, (string) $request->input('jawaban_json'));
+        }
 
         $sesi->selesaikan();
 
@@ -529,11 +582,21 @@ class UjianSiswaController extends Controller
         abort_unless((int) $sesi->user_id === (int) auth()->id(), 403);
     }
 
+    /**
+     * Kunci sesi dibaca dari header/field form lebih dulu, session hanya cadangan.
+     * Dengan begitu sesi yang hilang atau cookie WebView yang tidak terkirim tidak mengusir siswa.
+     */
     private function kunciValid(SesiUjian $sesi): bool
     {
-        $kunci = session('sesi_kunci_'.$sesi->id);
+        if (! $sesi->kunci) {
+            return false;
+        }
 
-        return $sesi->kunci && $kunci && hash_equals($sesi->kunci, (string) $kunci);
+        $kandidat = request()->header('X-Kunci-Sesi')
+            ?: request()->input('kunci')
+            ?: session('sesi_kunci_'.$sesi->id);
+
+        return $kandidat && hash_equals($sesi->kunci, (string) $kandidat);
     }
 
     /** Batas pelanggaran untuk sebuah sesi, berdasarkan jenis klien yang tercatat */
@@ -542,7 +605,7 @@ class UjianSiswaController extends Controller
         return $this->batasKlien((string) $sesi->klien);
     }
 
-    /** Chrome/browser = batas_browser (default 2); aplikasi, SEB, dan lainnya = batas_app (default 1) */
+    /** Browser = batas_browser; aplikasi, SEB, dan lainnya = batas_app */
     private function batasKlien(string $klien): int
     {
         $nilai = $klien === 'browser'
@@ -557,6 +620,46 @@ class UjianSiswaController extends Controller
     {
         return $sesi->mulai_at !== null
             && $sesi->mulai_at->gt(now()->subSeconds(self::MASA_TENGGANG_DETIK));
+    }
+
+    /** Simpan semua jawaban dari browser sekaligus (toleransi setelah waktu habis) */
+    private function simpanMassal(SesiUjian $sesi, string $json): void
+    {
+        if ($sesi->batas_selesai_at->getTimestamp() + self::TOLERANSI_KIRIM_DETIK < now()->getTimestamp()) {
+            return;
+        }
+
+        $d = json_decode($json, true);
+        if (! is_array($d)) {
+            return;
+        }
+
+        $jawab = is_array($d['jawab'] ?? null) ? $d['jawab'] : [];
+        $ragu = is_array($d['ragu'] ?? null) ? $d['ragu'] : [];
+        $daftar = Soal::with('opsi')->whereIn('id', $sesi->urutan)->get()->keyBy('id');
+
+        DB::transaction(function () use ($daftar, $jawab, $ragu, $sesi) {
+            foreach ($daftar as $id => $soal) {
+                if (! array_key_exists($id, $jawab) && ! array_key_exists($id, $ragu)) {
+                    continue;
+                }
+
+                try {
+                    $nilai = $this->bersihkan($soal, $jawab[$id] ?? null);
+                } catch (HttpException $e) {
+                    continue; // jawaban tidak valid dilewati
+                }
+
+                $cari = ['sesi_ujian_id' => $sesi->id, 'soal_id' => $id];
+                $isi = ['jawaban' => $nilai, 'ragu' => (bool) ($ragu[$id] ?? false)];
+
+                try {
+                    Jawaban::updateOrCreate($cari, $isi);
+                } catch (UniqueConstraintViolationException $e) {
+                    Jawaban::where($cari)->first()?->update($isi);
+                }
+            }
+        });
     }
 
     /** Pastikan jawaban sesuai tipe soal dan hanya memakai kode opsi yang ada */
