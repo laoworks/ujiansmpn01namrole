@@ -159,4 +159,8 @@ Route::middleware(['auth', 'perangkat'])->group(function () {
 Route::get('ujian/{ujian}/qr', [TokenController::class, 'qr'])->name('qr');
 Route::get('ujian/{ujian}/qr/data', [TokenController::class, 'qrData'])->name('qr.data');
 
+
+        Route::post('sesi/{sesi}/ping', [UjianSiswaController::class, 'ping'])
+            ->middleware('throttle:120,1')->name('ujian.ping');
+            
 require __DIR__.'/auth.php';
