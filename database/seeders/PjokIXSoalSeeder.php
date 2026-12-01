@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Soal Sumatif Akhir Semester Ganjil 2026/2027
  * Mapel : PJOK | Kelas IX | SMP Negeri 01 Namrole
- * Guru  : Kalsum Souwakil, S.Pd., Gr. (users.id = 23, NIP 199402132024212026)
+ * Guru  : username/NIP 19940213202421202612
  *
  * Semua kunci jawaban sudah dicocokkan dengan isi soal dan sesuai dengan file kunci guru.
  * Soal ini tidak memakai gambar.
@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  */
 class PjokIXSoalSeeder extends Seeder
 {
-    private const USERNAME_GURU = '199402132024212026';
+    private const USERNAME_GURU = '19940213202421202612';
 
     public function run(): void
     {
