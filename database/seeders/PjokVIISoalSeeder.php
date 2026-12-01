@@ -34,57 +34,33 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
     /* Helper                                                             */
     /* ------------------------------------------------------------------ */
 
-    /** PG: 4 opsi (A-D), $kunci = huruf jawaban benar. */
+    /** Mengubah daftar teks opsi menjadi ['A' => teks, 'B' => teks, ...] sesuai format BaseSoalSeeder. */
+    private function berkode(array $opsi): array
+    {
+        $hasil = [];
+        foreach (array_values($opsi) as $i => $teks) {
+            $hasil[chr(65 + $i)] = $teks; // A, B, C, D
+        }
+
+        return $hasil;
+    }
+
+    /** PG: 4 opsi (A-D), $kunci = huruf jawaban benar. Memakai parent::pg(). */
     private function butirPg(string $pertanyaan, array $opsi, string $kunci, ?string $stimulus = null): array
     {
-        $hasil = [];
-        foreach (array_values($opsi) as $i => $teks) {
-            $kode = chr(65 + $i); // A, B, C, D
-            $hasil[] = [$kode, $teks, $kode === $kunci];
-        }
-
-        return [
-            'tipe'       => 'pg',
-            'stimulus'   => $stimulus,
-            'pertanyaan' => $pertanyaan,
-            'opsi'       => $hasil,
-        ];
+        return $this->pg($pertanyaan, $this->berkode($opsi), $kunci, $stimulus);
     }
 
-    /** PG kompleks: $kunci = array huruf jawaban benar, mis. ['A', 'B']. */
+    /** PG kompleks: $kunci = array huruf, mis. ['A', 'B']. Memakai parent::kompleks(). */
     private function butirKompleks(string $stimulus, string $pertanyaan, array $opsi, array $kunci): array
     {
-        $hasil = [];
-        foreach (array_values($opsi) as $i => $teks) {
-            $kode = chr(65 + $i);
-            $hasil[] = [$kode, $teks, in_array($kode, $kunci, true)];
-        }
-
-        return [
-            'tipe'       => 'pg_kompleks',
-            'poin'       => 2,
-            'stimulus'   => $stimulus,
-            'pertanyaan' => $pertanyaan,
-            'opsi'       => $hasil,
-        ];
+        return $this->kompleks($pertanyaan, $this->berkode($opsi), $kunci, $stimulus);
     }
 
-    /** Benar/Salah: $pernyataan = [[teks, true|false], ...]. Kode opsi P1, P2, P3. */
+    /** Benar/Salah: $pernyataan = [[teks, true|false], ...]. Memakai parent::bs(). */
     private function butirBs(string $stimulus, array $pernyataan, ?string $gambar = null): array
     {
-        $hasil = [];
-        foreach (array_values($pernyataan) as $i => [$teks, $benar]) {
-            $hasil[] = ['P' . ($i + 1), $teks, $benar];
-        }
-
-        return [
-            'tipe'       => 'benar_salah',
-            'poin'       => 3,
-            'gambar'     => $gambar,
-            'stimulus'   => $stimulus,
-            'pertanyaan' => 'Tentukan Benar atau Salah untuk setiap pernyataan.',
-            'opsi'       => $hasil,
-        ];
+        return $this->bs($stimulus, $pernyataan, $gambar);
     }
 
     /* ------------------------------------------------------------------ */
