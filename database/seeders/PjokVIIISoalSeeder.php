@@ -5,7 +5,7 @@ namespace Database\Seeders;
 /**
  * Soal Sumatif Akhir Semester Ganjil 2026/2027
  * Mapel : PJOK | Kelas VIII | SMP Negeri 01 Namrole | Waktu 60 menit
- * Guru  : username/NIP 1994021320242120261
+ * Guru  : username/NIP 199402132024212026
  *
  * Sumber: SOAL_PJOK_REVISI (1).docx dan PJOK_KLS_VIII_KUNCI_JAWABAN (1).docx.
  * Kunci jawaban mengikuti file kunci guru. Salah ketik yang jelas (mis. "melempara",
@@ -17,7 +17,7 @@ namespace Database\Seeders;
  */
 class PjokVIIISoalSeeder extends BaseSoalSeeder
 {
-    private const USERNAME_GURU = '1994021320242120261';
+    private const USERNAME_GURU = '199402132024212026';
     private const MAPEL = 'PJOK';
 
     public function run(): void
