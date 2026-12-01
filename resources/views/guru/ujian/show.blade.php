@@ -218,6 +218,7 @@
                                 <th class="py-2 px-3">Sesi</th>
                                 <th class="py-2 px-3">Masuk</th>
                                 <th class="py-2 px-3">Status</th>
+                                <th class="py-2 px-3 text-right">Aksi</th>
                             </tr>
                         </thead>
 
@@ -246,10 +247,36 @@
                                     <td class="py-2 px-3">
                                         <span class="px-2 py-0.5 rounded-full whitespace-nowrap {{ $kelasLabel }}">{{ $label }}</span>
                                     </td>
+
+                                    {{-- Reset token: siswa yang keluar sendiri bisa masuk lagi lewat QR dan melanjutkan --}}
+                                    <td class="py-2 px-3 text-right whitespace-nowrap">
+                                        @if ($ujian->status === 'aktif' && $ss && $ss->status === 'berlangsung')
+                                            <form
+                                                method="POST"
+                                                action="{{ route('token.reset', [$ujian, $p]) }}"
+                                                class="inline"
+                                                data-judul="Reset akses siswa?"
+                                                data-konfirmasi="Token {{ $p->name }} akan direset. Siswa bisa masuk lagi lewat QR dan melanjutkan ujian."
+                                                data-tombol="Ya, reset"
+                                                data-warna="#ca8a04"
+                                            >
+                                                @csrf
+                                                {{-- Jika route token.reset memakai PATCH/PUT, aktifkan baris di bawah --}}
+                                                {{-- @method('PATCH') --}}
+
+                                                <button
+                                                    type="submit"
+                                                    class="px-3 py-1.5 rounded bg-yellow-500 text-white text-xs hover:bg-yellow-600"
+                                                >
+                                                    Reset
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="py-6 px-3 text-center text-gray-500">Belum ada peserta.</td>
+                                    <td colspan="7" class="py-6 px-3 text-center text-gray-500">Belum ada peserta.</td>
                                 </tr>
                             @endforelse
                         </tbody>
