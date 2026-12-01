@@ -146,6 +146,8 @@ Route::middleware(['auth', 'perangkat'])->group(function () {
             ->middleware('throttle:60,1')->name('ujian.lapor');
         Route::post('sesi/{sesi}/keluar', [UjianSiswaController::class, 'keluar'])
             ->middleware('throttle:10,1')->name('ujian.keluar');
+        Route::post('sesi/{sesi}/ping', [UjianSiswaController::class, 'ping'])
+            ->middleware('throttle:120,1')->name('ujian.ping');
         Route::post('sesi/{sesi}/kirim', [UjianSiswaController::class, 'kirim'])->name('ujian.kirim');
         Route::get('sesi/{sesi}/selesai', [UjianSiswaController::class, 'selesai'])->name('ujian.selesai');
     });
@@ -156,11 +158,4 @@ Route::middleware(['auth', 'perangkat'])->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-Route::get('ujian/{ujian}/qr', [TokenController::class, 'qr'])->name('qr');
-Route::get('ujian/{ujian}/qr/data', [TokenController::class, 'qrData'])->name('qr.data');
-
-
-        Route::post('sesi/{sesi}/ping', [UjianSiswaController::class, 'ping'])
-            ->middleware('throttle:120,1')->name('ujian.ping');
-            
 require __DIR__.'/auth.php';
