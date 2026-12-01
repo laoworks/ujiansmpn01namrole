@@ -35,7 +35,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
     /* ------------------------------------------------------------------ */
 
     /** PG: 4 opsi (A-D), $kunci = huruf jawaban benar. */
-    private function pg(string $pertanyaan, array $opsi, string $kunci, ?string $stimulus = null): array
+    private function butirPg(string $pertanyaan, array $opsi, string $kunci, ?string $stimulus = null): array
     {
         $hasil = [];
         foreach (array_values($opsi) as $i => $teks) {
@@ -52,7 +52,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
     }
 
     /** PG kompleks: $kunci = array huruf jawaban benar, mis. ['A', 'B']. */
-    private function kompleks(string $stimulus, string $pertanyaan, array $opsi, array $kunci): array
+    private function butirKompleks(string $stimulus, string $pertanyaan, array $opsi, array $kunci): array
     {
         $hasil = [];
         foreach (array_values($opsi) as $i => $teks) {
@@ -70,7 +70,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
     }
 
     /** Benar/Salah: $pernyataan = [[teks, true|false], ...]. Kode opsi P1, P2, P3. */
-    private function bs(string $stimulus, array $pernyataan, ?string $gambar = null): array
+    private function butirBs(string $stimulus, array $pernyataan, ?string $gambar = null): array
     {
         $hasil = [];
         foreach (array_values($pernyataan) as $i => [$teks, $benar]) {
@@ -95,7 +95,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
     {
         return [
             // 1 (B)
-            $this->pg(
+            $this->butirPg(
                 'Berdasarkan situasi tersebut, teknik yang digunakan Riko adalah ....',
                 [
                     'Bounce pass, karena bola dipantulkan ke lantai',
@@ -107,7 +107,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 'Pada pembelajaran PJOK di SMP Negeri 01 Namrole, Ibu Kalsum menyampaikan materi tentang permainan bola basket. Dalam kegiatan praktik, tim kelas VII A melaksanakan pertandingan sederhana. Ketika bola berada di tangan Riko, dua pemain lawan segera mendekatinya sehingga ruang geraknya menjadi terbatas. Riko melihat seorang teman berada dalam posisi bebas di dekat bagian tengah lapangan. Ia kemudian mengoper bola menggunakan kedua tangan dari depan dada agar bola dapat diterima temannya dengan cepat dan tepat.'
             ),
             // 2 (B)
-            $this->pg(
+            $this->butirPg(
                 'Urutan teknik yang dilakukan tim Rani adalah ....',
                 [
                     'Smash – servis – passing',
@@ -119,28 +119,28 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 'Dalam pertandingan bola voli, tim Rani menerima servis dari lawan. Pemain pertama menerima bola menggunakan passing bawah. Pemain kedua kemudian mengumpankan bola kepada pemain ketiga, dan pemain ketiga melakukan smash ke daerah lawan.'
             ),
             // 3 (C)
-            $this->pg(
+            $this->butirPg(
                 'Teknik yang dilakukan Andi disebut ....',
                 ['Shooting', 'Passing', 'Dribbling', 'Rebound'],
                 'C',
                 'Andi dan teman-temannya sedang bermain bola basket di lapangan sekolah. Andi membawa bola sambil memantulkannya ke lantai menggunakan satu tangan.'
             ),
             // 4 (B)
-            $this->pg(
+            $this->butirPg(
                 'Gerakan yang dilakukan Budi bertujuan untuk ....',
                 ['Menghindari bola', 'Menangkap bola', 'Memukul bola', 'Melempar bola'],
                 'B',
                 'Ketika bermain kasti, Budi melihat bola datang ke arahnya. Ia segera membuka kedua tangannya dan memperhatikan arah datangnya bola agar dapat menangkapnya dengan baik.'
             ),
             // 5 (A)
-            $this->pg(
+            $this->butirPg(
                 'Teknik yang dilakukan Rina disebut ....',
                 ['Passing', 'Shooting', 'Dribbling', 'Blocking'],
                 'A',
                 'Saat bermain bola basket, Rina melihat temannya berada dalam posisi bebas. Rina kemudian memberikan bola kepada temannya agar ia dapat melakukan tembakan ke arah ring.'
             ),
             // 6 (B)
-            $this->pg(
+            $this->butirPg(
                 'Teknik yang paling tepat dilakukan Andi adalah ....',
                 [
                     'Melakukan shooting dari posisi yang sulit',
@@ -152,7 +152,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 'Dalam pertandingan bola basket antarkelas, kelompok Andi sedang melakukan serangan. Andi membawa bola, tetapi dua pemain lawan menghadangnya. Sementara itu, Budi berada di sisi kanan lapangan tanpa penjagaan ketat. Andi ingin mempertahankan penguasaan bola sekaligus membuka peluang serangan.'
             ),
             // 7 (B)
-            $this->pg(
+            $this->butirPg(
                 'Kesalahan utama yang dilakukan Riko adalah ....',
                 [
                     'Tidak menggunakan kedua tangan secara bergantian untuk memantulkan bola',
@@ -164,14 +164,14 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 'Ketika pertandingan berlangsung, Riko menggiring bola dengan pantulan yang terlalu tinggi dan pandangannya selalu tertuju pada bola. Akibatnya, ia tidak menyadari adanya pemain lawan di depannya sehingga kehilangan penguasaan bola.'
             ),
             // 8 (A)
-            $this->pg(
+            $this->butirPg(
                 'Strategi pertahanan yang paling sesuai dengan arahan tersebut adalah ....',
                 ['Man to man defense', 'Fast break', 'Give and go', 'Dribbling'],
                 'A',
                 'Dalam pertandingan bola basket, tim kelas VII A menghadapi lawan yang memiliki kemampuan menggiring dan mengoper bola dengan baik. Ibu Kalsum mengamati bahwa beberapa pemain bertahan hanya memperhatikan bola dan tidak menjaga posisi lawan. Akibatnya, pemain lawan sering mendapatkan ruang kosong untuk melakukan tembakan. Ibu Kalsum kemudian mengarahkan setiap pemain agar menjaga lawan masing-masing, memperhatikan pergerakan bola, dan saling membantu ketika diperlukan.'
             ),
             // 9 (B)
-            $this->pg(
+            $this->butirPg(
                 'Agar peluang mencetak angka lebih besar, Siti seharusnya ....',
                 [
                     'Menembak bola sekuat-kuatnya tanpa memperhatikan sasaran',
@@ -183,21 +183,21 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 'Dalam pertandingan final, tim SMP Negeri 01 Namrole tertinggal dua angka. Siti mendapatkan kesempatan menembak dari posisi yang cukup dekat dengan ring tanpa gangguan pemain lawan. Namun, ia melempar bola dengan terburu-buru tanpa memperhatikan arah ring.'
             ),
             // 10 (C)
-            $this->pg(
+            $this->butirPg(
                 'Berapakah jumlah pemain dalam satu tim bola voli yang berada di lapangan?',
                 ['4 orang', '5 orang', '6 orang', '7 orang'],
                 'C',
                 'Pada hari Senin, Andi dan teman-temannya bermain bola voli di lapangan sekolah. Mereka membentuk dua kelompok. Setiap kelompok terdiri atas enam pemain.'
             ),
             // 11 (C)
-            $this->pg(
+            $this->butirPg(
                 'Teknik serangan yang dilakukan pemain ketiga disebut ....',
                 ['Blocking', 'Servis', 'Smash', 'Passing'],
                 'C',
                 'Saat pertandingan bola voli antarkelas berlangsung di SMP Negeri 01 Namrole, tim kelas VII A mendapatkan kesempatan menyerang. Pemain pertama menerima bola menggunakan passing bawah. Pemain kedua mengatur bola dengan passing atas, sedangkan pemain ketiga melompat dan memukul bola dengan kuat ke daerah kosong lawan. Strategi tersebut berhasil menghasilkan angka karena lawan tidak mampu mengembalikan bola.'
             ),
             // 12 (A)
-            $this->pg(
+            $this->butirPg(
                 'Kesalahan utama yang perlu diperbaiki Gilang adalah ....',
                 [
                     'Mengarahkan pukulan dan mengontrol kekuatan servis',
@@ -209,49 +209,49 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 'Pada praktik PJOK, Ibu Kalsum meminta peserta didik melakukan servis atas. Gilang mendapat giliran pertama. Ia melambungkan bola ke atas, kemudian memukulnya menggunakan telapak tangan. Namun, karena kurang memperhatikan arah pukulan dan kekuatan tangan, bola justru melambung keluar melewati garis belakang lapangan lawan. Teman-temannya diminta menganalisis penyebab kegagalan tersebut.'
             ),
             // 13 (B)
-            $this->pg(
+            $this->butirPg(
                 'Pada tahun berapakah permainan bola voli diciptakan?',
                 ['1891', '1895', '1900', '1945'],
                 'B',
                 'Guru PJOK menjelaskan bahwa permainan bola voli pertama kali diciptakan oleh William G. Morgan.'
             ),
             // 14 (B)
-            $this->pg(
+            $this->butirPg(
                 'Pelanggaran yang dilakukan Dimas disebut ....',
                 ['Traveling', 'Double dribble', 'Personal foul', 'Three-second violation'],
                 'B',
                 'Dalam pertandingan antarkelas di SMP Negeri 01 Namrole, tim kelas VII sedang melakukan serangan. Dimas membawa bola sambil menggiringnya menggunakan tangan kanan. Setelah berhenti dan memegang bola dengan kedua tangan, ia kembali menggiring bola tanpa terlebih dahulu mengoper atau melakukan tembakan. Wasit kemudian menghentikan permainan karena tindakan tersebut melanggar peraturan.'
             ),
             // 15 (C)
-            $this->pg(
+            $this->butirPg(
                 'Teknik yang digunakan Andi adalah ....',
                 ['Passing bawah', 'Servis bawah', 'Passing atas', 'Smash'],
                 'C',
                 'Dalam latihan bola voli, Andi menerima bola yang datang melambung tinggi di atas kepala. Ia kemudian menempatkan kedua tangan di depan dahi dengan jari-jari terbuka untuk mendorong bola ke arah rekannya.'
             ),
             // 16 (C)
-            $this->pg(
+            $this->butirPg(
                 'Berapakah ukuran keliling bola voli standar?',
                 ['50–55 cm', '60–65 cm', '65–67 cm', '80–85 cm'],
                 'C',
                 'Saat pelajaran PJOK, guru meminta peserta didik mengukur keliling bola voli.'
             ),
             // 17 (C)
-            $this->pg(
+            $this->butirPg(
                 'Teknik dasar apakah yang sedang dilakukan Andi?',
                 ['Melempar bola', 'Menangkap bola', 'Memukul bola', 'Berlari'],
                 'C',
                 'Pada pelajaran PJOK, Andi dan teman-temannya bermain kasti di lapangan sekolah. Sebelum permainan dimulai, setiap kelompok menentukan pemain yang bertugas memukul bola. Andi mendapat kesempatan pertama untuk memukul bola.'
             ),
             // 18 (B)  -- stimulus & opsi sama persis dengan no. 4 (sesuai lembar soal asli)
-            $this->pg(
+            $this->butirPg(
                 'Gerakan yang dilakukan Budi bertujuan untuk ....',
                 ['Menghindari bola', 'Menangkap bola', 'Memukul bola', 'Melempar bola'],
                 'B',
                 'Ketika bermain kasti, Budi melihat bola datang ke arahnya. Ia segera membuka kedua tangannya dan memperhatikan arah datangnya bola agar dapat menangkapnya dengan baik.'
             ),
             // 19 (B)
-            $this->pg(
+            $this->butirPg(
                 'Mengapa kerja sama tersebut penting?',
                 [
                     'Agar permainan cepat selesai',
@@ -263,7 +263,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 'Regu penjaga mendapatkan bola hasil pukulan lawan. Mereka segera bekerja sama mengoper bola kepada teman yang berada dekat dengan pelari lawan.'
             ),
             // 20 (B)
-            $this->pg(
+            $this->butirPg(
                 'Kemampuan utama yang ditunjukkan Siti adalah ....',
                 ['Keseimbangan', 'Ketepatan memukul', 'Kelenturan', 'Kecepatan berjalan'],
                 'B',
@@ -280,7 +280,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
     {
         return [
             // 1 (A, B) -- opsi D ("konsentrasi diperlukan") secara materi juga benar; kunci mengikuti file guru.
-            $this->kompleks(
+            $this->butirKompleks(
                 'Daffa mendapatkan kesempatan untuk memasukkan bola ke dalam ring. Ia mengarahkan pandangan ke ring, mengangkat bola, kemudian melakukan tembakan.',
                 'Berdasarkan stimulus tersebut, pilihlah dua pernyataan yang benar.',
                 [
@@ -292,7 +292,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 ['A', 'B']
             ),
             // 2 (A, B) -- opsi D ("komunikasi antarpemain") secara materi juga benar; kunci mengikuti file guru.
-            $this->kompleks(
+            $this->butirKompleks(
                 'Dalam pertandingan bola basket, regu kelas VII A selalu melakukan operan kepada teman yang memiliki posisi lebih baik. Mereka tidak bermain sendiri-sendiri.',
                 'Berdasarkan stimulus tersebut, pilihlah dua jawaban yang benar tentang sikap dan tindakan dalam pertandingan bola basket.',
                 [
@@ -304,7 +304,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 ['A', 'B']
             ),
             // 3 (A, C) -- opsi B (pivot memakai satu kaki sebagai poros) secara materi juga benar; kunci mengikuti file guru.
-            $this->kompleks(
+            $this->butirKompleks(
                 'Ketika dijaga lawan, Rina memegang bola dengan kedua tangan. Ia menggerakkan satu kaki sebagai poros untuk mencari teman yang dapat menerima operan.',
                 'Berdasarkan stimulus tersebut, pilihlah dua jawaban yang benar.',
                 [
@@ -316,7 +316,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 ['A', 'C']
             ),
             // 4 (A, D) -- opsi B (penambahan angka) secara materi juga benar; kunci mengikuti file guru.
-            $this->kompleks(
+            $this->butirKompleks(
                 'Dalam pertandingan bola voli, bola dari kelompok Siti jatuh di dalam lapangan lawan dan tidak berhasil dikembalikan oleh lawan.',
                 'Berdasarkan stimulus tersebut, pilihlah dua jawaban yang benar.',
                 [
@@ -328,7 +328,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 ['A', 'D']
             ),
             // 5 (A, C)
-            $this->kompleks(
+            $this->butirKompleks(
                 'Pada saat bermain bola voli, Arlan menerima bola dari temannya. Ia kemudian mengangkat kedua tangan di atas dahi dan menggunakan ujung jari-jari kedua tangan untuk mendorong bola ke arah teman yang berada dekat net agar dapat melakukan serangan.',
                 'Berdasarkan ilustrasi tersebut, pilihlah dua jawaban yang benar mengenai teknik yang dilakukan Arlan.',
                 [
@@ -350,7 +350,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
     {
         return [
             // 1 : B, S, B
-            $this->bs(
+            $this->butirBs(
                 'Dalam pembelajaran PJOK, kelompok Andi mendapat giliran bermain sebagai regu pemukul. Andi berdiri di tempat pemukul sambil memperhatikan arah bola yang dilambungkan oleh temannya. Ketika bola datang dengan tepat, Andi mengayunkan tongkat dan berhasil memukul bola. Setelah itu, Andi segera berlari menuju tempat hinggap. Sementara itu, regu penjaga berusaha menangkap bola dan mengoperkannya kepada teman satu regu.',
                 [
                     ['Andi melakukan teknik dasar memukul bola.', true],
@@ -359,7 +359,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 ]
             ),
             // 2 : B, S, B
-            $this->bs(
+            $this->butirBs(
                 'Pada hari Rabu, Ibu Kalsum mengajak peserta didik SMP Negeri 01 Namrole bermain kasti di lapangan sekolah. Sebelum permainan dimulai, setiap kelompok melakukan pemanasan agar tubuh siap bergerak. Setelah itu, guru membagi peserta didik menjadi dua regu, yaitu regu pemukul dan regu penjaga. Regu pemukul berusaha memukul bola dan berlari menuju tempat hinggap, sedangkan regu penjaga berusaha menangkap bola dan mematikan pelari sesuai aturan permainan.',
                 [
                     ['Permainan kasti termasuk permainan bola kecil.', true],
@@ -368,7 +368,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 ]
             ),
             // 3 : B, S, B
-            $this->bs(
+            $this->butirBs(
                 'Pada hari Selasa, peserta didik SMP Negeri 01 Namrole mengikuti pelajaran PJOK di lapangan sekolah. Guru PJOK mengajak peserta didik bermain bola kasti. Sebelum bermain, guru meminta mereka melakukan pemanasan. Setelah itu, peserta didik dibagi menjadi dua regu, yaitu regu pemukul dan regu penjaga.',
                 [
                     ['Permainan kasti yang dilakukan peserta didik SMP Negeri 01 Namrole termasuk permainan bola kecil.', true],
@@ -377,7 +377,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 ]
             ),
             // 4 : B, B, S
-            $this->bs(
+            $this->butirBs(
                 'Pada pembelajaran PJOK, Ibu Kalsum meminta peserta didik melakukan pertandingan bola voli. Tim Sinta mendapatkan serangan dari lawan. Nia menerima bola menggunakan passing bawah, kemudian mengarahkannya kepada Dinda. Dinda menggunakan passing atas untuk memberikan umpan kepada Rani. Rani melompat dan melakukan smash ke daerah lawan. Namun, pemain lawan berhasil membendung bola menggunakan teknik blocking.',
                 [
                     ['Passing bawah dapat digunakan untuk menerima serangan atau servis lawan.', true],
@@ -386,7 +386,7 @@ class PjokVIISoalSeeder extends BaseSoalSeeder
                 ]
             ),
             // 5 : B, B, B
-            $this->bs(
+            $this->butirBs(
                 'Dalam pertandingan bola basket, tim kelas VII B menghadapi tim kelas VII A. Dika menggiring bola menuju daerah pertahanan lawan. Ia kemudian mengoper bola menggunakan kedua tangan dari depan dada kepada Rina. Setelah menerima bola, Rina melihat ring dalam posisi yang cukup dekat dan melakukan lay-up shoot. Bola berhasil masuk ke dalam ring sehingga timnya memperoleh tambahan angka.',
                 [
                     ['Gerakan menggiring bola dalam permainan basket disebut dribbling.', true],
