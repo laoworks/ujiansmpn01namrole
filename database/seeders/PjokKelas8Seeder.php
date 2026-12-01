@@ -13,9 +13,9 @@ use Illuminate\Support\Facades\DB;
  * Semua kunci jawaban sudah dicocokkan dengan isi soal dan sesuai dengan file kunci guru.
  * Soal ini tidak memakai gambar.
  *
- * File ini berdiri sendiri. Cukup jalankan: php artisan db:seed --class=PjokIXSoalSeeder
+ * File ini berdiri sendiri. Cukup jalankan: php artisan db:seed --class=PjokKelas8Seeder
  */
-class PjokIXSoalSeeder extends Seeder
+class PjokKelas8Seeder extends Seeder
 {
     private const USERNAME_GURU = '19940213202421202612';
 
