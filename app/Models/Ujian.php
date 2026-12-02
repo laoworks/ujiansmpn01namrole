@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -66,6 +67,37 @@ class Ujian extends Model
     public function kelas(): BelongsToMany
     {
         return $this->belongsToMany(Kelas::class, 'ujian_kelas');
+    }
+
+    /** Siswa yang dipilih per orang sebagai peserta (di luar kelas yang dipilih) */
+    public function siswa(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'ujian_siswa', 'ujian_id', 'user_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Semua peserta ujian: siswa di kelas yang dipilih ditambah siswa yang dipilih per orang.
+     * $aktifSaja = false ikut menyertakan siswa yang sudah dinonaktifkan (dipakai untuk rekap hasil).
+     */
+    public function pesertaQuery(bool $aktifSaja = true): Builder
+    {
+        $kelasIds = $this->kelas()->pluck('kelas.id');
+        $siswaIds = $this->siswa()->pluck('users.id');
+
+        return User::query()
+            ->where('role', User::ROLE_SISWA)
+            ->when($aktifSaja, fn ($q) => $q->where('is_active', true))
+            ->where(fn ($q) => $q
+                ->whereIn('kelas_id', $kelasIds)
+                ->orWhereIn('users.id', $siswaIds));
+    }
+
+    /** Apakah siswa ini peserta ujian (lewat kelas atau dipilih per orang) */
+    public function diikutiOleh(User $u): bool
+    {
+        return ($u->kelas_id && $this->kelas()->whereKey($u->kelas_id)->exists())
+            || $this->siswa()->whereKey($u->id)->exists();
     }
 
     public function token(): HasMany

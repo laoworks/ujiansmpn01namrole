@@ -50,16 +50,19 @@ class UjianSiswaController extends Controller
             ->get()
             ->keyBy('ujian_id');
 
-        $ujian = collect();
-        if ($user->kelas_id) {
-            $ujian = Ujian::with('mapel')->withCount('soal')
-                ->where('status', 'aktif')
-                ->whereHas('kelas', fn ($q) => $q->where('kelas.id', $user->kelas_id))
-                ->orderBy('mulai_at')
-                ->get()
-                ->reject(fn ($u) => $sesi->get($u->id)?->status === 'selesai')
-                ->values();
-        }
+        // Ujian untuk kelas siswa, atau yang memilih siswa ini per orang
+        $ujian = Ujian::with('mapel')->withCount('soal')
+            ->where('status', 'aktif')
+            ->where(function ($q) use ($user) {
+                $q->whereHas('siswa', fn ($s) => $s->where('users.id', $user->id));
+                if ($user->kelas_id) {
+                    $q->orWhereHas('kelas', fn ($k) => $k->where('kelas.id', $user->kelas_id));
+                }
+            })
+            ->orderBy('mulai_at')
+            ->get()
+            ->reject(fn ($u) => $sesi->get($u->id)?->status === 'selesai')
+            ->values();
 
         // Ujian yang bisa dilanjutkan langsung di perangkat ini (tanpa token baru)
         $lanjutIds = $sesi
@@ -105,7 +108,7 @@ class UjianSiswaController extends Controller
 
         $tolak = fn (string $pesan) => throw ValidationException::withMessages(['token' => $pesan])->errorBag($bag);
 
-        abort_unless($user->kelas_id && $ujian->kelas()->whereKey($user->kelas_id)->exists(), 403);
+        abort_unless($ujian->diikutiOleh($user), 403);
 
         if ($ujian->status !== 'aktif') {
             $tolak('Ujian ini tidak aktif.');
@@ -232,8 +235,8 @@ class UjianSiswaController extends Controller
 
         $tolak = fn (string $pesan) => throw ValidationException::withMessages(['ttd' => $pesan])->errorBag($bag);
 
-        // Hanya siswa dari kelas yang mengikuti ujian ini
-        abort_unless($user->kelas_id && $ujian->kelas()->whereKey($user->kelas_id)->exists(), 403);
+        // Hanya siswa peserta ujian ini (lewat kelas atau dipilih per orang)
+        abort_unless($ujian->diikutiOleh($user), 403);
 
         if ($ujian->status !== 'aktif') {
             $tolak('Ujian ini tidak aktif.');

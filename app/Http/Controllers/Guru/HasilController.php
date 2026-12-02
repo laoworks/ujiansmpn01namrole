@@ -23,18 +23,17 @@ class HasilController extends Controller
         $this->rapikan($ujian);
 
         $sesi = SesiUjian::where('ujian_id', $ujian->id)
-            ->withCount(['log as pelanggaran' => fn ($q) => $q->where('dihitung', true)])
+            ->withCount(['log as pelanggaran' => fn ($q) => $q
+                ->where('dihitung', true)
+                // Hanya pelanggaran sejak reset terakhir
+                ->where(fn ($w) => $w
+                    ->whereNull('sesi_ujian.reset_at')
+                    ->orWhereColumn($q->qualifyColumn('created_at'), '>', 'sesi_ujian.reset_at')),
+            ])
             ->get()
             ->keyBy('user_id');
 
-        $siswa = User::with('kelas')
-            ->where('role', User::ROLE_SISWA)
-            ->where(fn ($q) => $q
-                ->whereIn('kelas_id', $ujian->kelas->pluck('id'))
-                ->orWhereIn('id', $sesi->keys()))
-            ->orderBy('kelas_id')
-            ->orderBy('name')
-            ->get();
+        $siswa = $this->daftarSiswa($ujian, $sesi->keys());
 
         $selesai = $sesi->where('status', 'selesai')->whereNotNull('nilai');
 
@@ -109,14 +108,7 @@ class HasilController extends Controller
 
         $sesi = SesiUjian::where('ujian_id', $ujian->id)->get()->keyBy('user_id');
 
-        $siswa = User::with('kelas')
-            ->where('role', User::ROLE_SISWA)
-            ->where(fn ($q) => $q
-                ->whereIn('kelas_id', $ujian->kelas->pluck('id'))
-                ->orWhereIn('id', $sesi->keys()))
-            ->orderBy('kelas_id')
-            ->orderBy('name')
-            ->get();
+        $siswa = $this->daftarSiswa($ujian, $sesi->keys());
 
         // Cegah teks yang diawali = + - @ dibaca Excel sebagai rumus
         $aman = fn ($v) => is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@', "\t", "\r"], true)
@@ -160,6 +152,24 @@ class HasilController extends Controller
     private function milik(Ujian $ujian): void
     {
         abort_unless((int) $ujian->guru_id === (int) auth()->id(), 403);
+    }
+
+    /**
+     * Peserta ujian untuk rekap hasil: siswa di kelas yang dipilih, siswa yang dipilih per orang,
+     * dan siapa pun yang sudah punya sesi. Siswa nonaktif tetap ikut agar rekap lengkap.
+     */
+    private function daftarSiswa(Ujian $ujian, $idSesi)
+    {
+        $pesertaIds = $ujian->pesertaQuery(false)->pluck('users.id');
+
+        return User::with('kelas')
+            ->where('role', User::ROLE_SISWA)
+            ->where(fn ($q) => $q
+                ->whereIn('id', $pesertaIds)
+                ->orWhereIn('id', $idSesi))
+            ->orderBy('kelas_id')
+            ->orderBy('name')
+            ->get();
     }
 
     /** Tutup sesi yang waktunya habis dan nilai sesi selesai yang belum dinilai */

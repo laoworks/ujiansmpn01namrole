@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -21,7 +22,7 @@ class UjianController extends Controller
     public function index(Request $request): View
     {
         $ujian = Ujian::with(['mapel', 'jadwal'])
-            ->withCount(['soal', 'kelas'])
+            ->withCount(['soal', 'kelas', 'siswa'])
             ->where('guru_id', $request->user()->id)
             ->latest()
             ->paginate(10);
@@ -39,11 +40,11 @@ class UjianController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        [$data, $soalIds, $kelasIds, $jadwal] = $this->validasi($request);
+        [$data, $soalIds, $kelasIds, $siswaIds, $jadwal] = $this->validasi($request);
 
-        $ujian = DB::transaction(function () use ($data, $soalIds, $kelasIds, $jadwal, $request) {
+        $ujian = DB::transaction(function () use ($data, $soalIds, $kelasIds, $siswaIds, $jadwal, $request) {
             $ujian = Ujian::create($data + ['guru_id' => $request->user()->id, 'status' => 'draft']);
-            $this->sinkron($ujian, $soalIds, $kelasIds, $jadwal);
+            $this->sinkron($ujian, $soalIds, $kelasIds, $siswaIds, $jadwal);
 
             return $ujian;
         });
@@ -56,13 +57,11 @@ class UjianController extends Controller
         $this->milik($ujian);
 
         $soalList = $ujian->soal()->orderBy('ujian_soal.urutan')->get();
-        $ujian->load(['mapel', 'kelas', 'jadwal']);
+        $ujian->load(['mapel', 'kelas', 'siswa', 'jadwal']);
 
-        // Seluruh siswa peserta (aktif, di kelas yang dipilih)
-        $pesertaList = User::with('kelas')
-            ->where('role', User::ROLE_SISWA)
-            ->where('is_active', true)
-            ->whereIn('kelas_id', $ujian->kelas->pluck('id'))
+        // Seluruh siswa peserta: aktif, di kelas yang dipilih atau dipilih per orang
+        $pesertaList = $ujian->pesertaQuery()
+            ->with('kelas')
             ->orderBy('kelas_id')
             ->orderBy('name')
             ->get();
@@ -114,11 +113,11 @@ class UjianController extends Controller
             return $tolak;
         }
 
-        [$data, $soalIds, $kelasIds, $jadwal] = $this->validasi($request);
+        [$data, $soalIds, $kelasIds, $siswaIds, $jadwal] = $this->validasi($request);
 
-        DB::transaction(function () use ($ujian, $data, $soalIds, $kelasIds, $jadwal) {
+        DB::transaction(function () use ($ujian, $data, $soalIds, $kelasIds, $siswaIds, $jadwal) {
             $ujian->update($data);
-            $this->sinkron($ujian, $soalIds, $kelasIds, $jadwal);
+            $this->sinkron($ujian, $soalIds, $kelasIds, $siswaIds, $jadwal);
         });
 
         return redirect()->route('guru.ujian.show', $ujian)->with('status', 'Ujian berhasil diperbarui.');
@@ -148,8 +147,11 @@ class UjianController extends Controller
         if ($ujian->selesai_at->isPast()) {
             return back()->withErrors(['aksi' => 'Jadwal ujian sudah lewat. Ubah jadwal terlebih dahulu.']);
         }
-        if (! $ujian->soal()->exists() || ! $ujian->kelas()->exists()) {
-            return back()->withErrors(['aksi' => 'Ujian harus memiliki soal dan kelas peserta.']);
+        if (! $ujian->soal()->exists()) {
+            return back()->withErrors(['aksi' => 'Ujian harus memiliki soal.']);
+        }
+        if (! $ujian->kelas()->exists() && ! $ujian->siswa()->exists()) {
+            return back()->withErrors(['aksi' => 'Ujian harus memiliki peserta (kelas atau siswa).']);
         }
 
         $ujian->update(['status' => 'aktif']);
@@ -216,7 +218,7 @@ class UjianController extends Controller
     private function form(Ujian $ujian, string $aksi): View
     {
         if ($ujian->exists) {
-            $ujian->load(['soal', 'kelas', 'jadwal']);
+            $ujian->load(['soal', 'kelas', 'siswa', 'jadwal']);
         }
 
         return view('guru.ujian.form', [
@@ -224,12 +226,17 @@ class UjianController extends Controller
             'aksi' => $aksi,
             'mapel' => Mapel::orderBy('nama')->get(),
             'kelas' => Kelas::orderBy('nama')->get(),
+            'daftarSiswa' => User::with('kelas')
+                ->where('role', User::ROLE_SISWA)
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(),
             'daftarSoal' => Soal::where('guru_id', auth()->id())->orderBy('id')->get(),
             'tipeLabel' => Soal::TIPE_LABEL,
         ]);
     }
 
-    private function sinkron(Ujian $ujian, array $soalIds, array $kelasIds, array $jadwal): void
+    private function sinkron(Ujian $ujian, array $soalIds, array $kelasIds, array $siswaIds, array $jadwal): void
     {
         $sync = [];
         foreach ($soalIds as $i => $id) {
@@ -238,6 +245,7 @@ class UjianController extends Controller
 
         $ujian->soal()->sync($sync);
         $ujian->kelas()->sync($kelasIds);
+        $ujian->siswa()->sync($siswaIds);
 
         // Aman dihapus lalu dibuat ulang: hanya dipanggil saat Draft (belum ada sesi siswa)
         $ujian->jadwal()->delete();
@@ -290,7 +298,7 @@ class UjianController extends Controller
         return null;
     }
 
-    /** @return array{0: array, 1: array, 2: array, 3: array} [data ujian, id soal, id kelas, jadwal sesi] */
+    /** @return array{0: array, 1: array, 2: array, 3: array, 4: array} [data ujian, id soal, id kelas, id siswa, jadwal sesi] */
     private function validasi(Request $request): array
     {
         $v = $request->validate([
@@ -300,8 +308,14 @@ class UjianController extends Controller
             'sesi' => ['required', 'array', 'min:1', 'max:10'],
             'sesi.*.mulai_at' => ['required', 'string'],
             'sesi.*.selesai_at' => ['required', 'string'],
-            'kelas_ids' => ['required', 'array', 'min:1'],
+            // Peserta: minimal satu kelas ATAU satu siswa
+            'kelas_ids' => ['nullable', 'array', 'required_without:siswa_ids'],
             'kelas_ids.*' => ['integer', 'exists:kelas,id'],
+            'siswa_ids' => ['nullable', 'array'],
+            'siswa_ids.*' => [
+                'integer',
+                Rule::exists('users', 'id')->where('role', User::ROLE_SISWA),
+            ],
             'soal_ids' => ['required', 'array', 'min:1'],
             'soal_ids.*' => ['integer'],
         ], [
@@ -309,7 +323,8 @@ class UjianController extends Controller
             'sesi.max' => 'Maksimal 10 sesi.',
             'sesi.*.mulai_at.required' => 'Waktu mulai sesi wajib diisi.',
             'sesi.*.selesai_at.required' => 'Waktu selesai sesi wajib diisi.',
-            'kelas_ids.required' => 'Pilih minimal satu kelas peserta.',
+            'kelas_ids.required_without' => 'Pilih minimal satu kelas atau satu siswa sebagai peserta.',
+            'siswa_ids.*.exists' => 'Ada siswa yang tidak valid.',
             'soal_ids.required' => 'Pilih minimal satu soal.',
             'durasi_menit.min' => 'Durasi minimal 5 menit.',
             'durasi_menit.max' => 'Durasi maksimal 300 menit.',
@@ -381,6 +396,9 @@ class UjianController extends Controller
             ]);
         }
 
+        $kelasIds = array_values(array_unique(array_map('intval', $v['kelas_ids'] ?? [])));
+        $siswaIds = array_values(array_unique(array_map('intval', $v['siswa_ids'] ?? [])));
+
         return [[
             'judul' => $v['judul'],
             'mapel_id' => $v['mapel_id'],
@@ -389,6 +407,6 @@ class UjianController extends Controller
             'mulai_at' => $jadwal[0]['mulai_at'],
             'selesai_at' => end($jadwal)['selesai_at'],
             'acak_soal' => $request->boolean('acak_soal'),
-        ], $valid, array_values(array_unique(array_map('intval', $v['kelas_ids']))), $jadwal];
+        ], $valid, $kelasIds, $siswaIds, $jadwal];
     }
 }

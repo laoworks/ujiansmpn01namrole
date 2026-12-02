@@ -72,8 +72,6 @@ class PemantauController extends Controller
 
     private function susun(Ujian $ujian): array
     {
-        $ujian->loadMissing('kelas');
-
         // Tutup sesi yang waktunya sudah habis
         SesiUjian::with('ujian')
             ->where('ujian_id', $ujian->id)
@@ -84,19 +82,26 @@ class PemantauController extends Controller
         $sesi = SesiUjian::where('ujian_id', $ujian->id)
             ->withCount([
                 'jawaban as terjawab' => fn ($q) => $q->whereNotNull('jawaban'),
-                'log as pelanggaran' => fn ($q) => $q->where('dihitung', true),
+                // Hanya pelanggaran sejak reset terakhir (log lama tetap tersimpan sebagai arsip)
+                'log as pelanggaran' => fn ($q) => $q
+                    ->where('dihitung', true)
+                    ->where(fn ($w) => $w
+                        ->whereNull('sesi_ujian.reset_at')
+                        ->orWhereColumn($q->qualifyColumn('created_at'), '>', 'sesi_ujian.reset_at')),
                 'log as catatan',
             ])
             ->withMax('jawaban as aktif_terakhir', 'updated_at')
             ->get()
             ->keyBy('user_id');
 
+        // Peserta: siswa aktif di kelas yang dipilih, siswa yang dipilih per orang,
+        // dan siapa pun yang sudah punya sesi (walau kemudian dinonaktifkan)
+        $pesertaIds = $ujian->pesertaQuery()->pluck('users.id');
+
         $siswa = User::with('kelas')
             ->where('role', User::ROLE_SISWA)
             ->where(fn ($q) => $q
-                ->where(fn ($w) => $w
-                    ->where('is_active', true)
-                    ->whereIn('kelas_id', $ujian->kelas->pluck('id')))
+                ->whereIn('id', $pesertaIds)
                 ->orWhereIn('id', $sesi->keys()))
             ->orderBy('kelas_id')
             ->orderBy('name')

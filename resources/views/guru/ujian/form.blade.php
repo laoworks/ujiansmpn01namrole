@@ -1,6 +1,14 @@
 @php
     $pilihSoal = array_map('intval', old('soal_ids', $ujian->exists ? $ujian->soal->pluck('id')->all() : []));
     $pilihKelas = array_map('intval', old('kelas_ids', $ujian->exists ? $ujian->kelas->pluck('id')->all() : []));
+    $pilihSiswa = array_map('intval', old('siswa_ids', $ujian->exists ? $ujian->siswa->pluck('id')->all() : []));
+
+    // Daftar siswa aktif. Bila controller tidak mengirim $daftarSiswa, diambil langsung di sini.
+    $daftarSiswa = $daftarSiswa ?? \App\Models\User::with('kelas')
+        ->where('role', \App\Models\User::ROLE_SISWA)
+        ->where('is_active', true)
+        ->orderBy('name')
+        ->get();
 
     // Jadwal sesi: dari isian sebelumnya (jika validasi gagal), dari database, atau satu sesi kosong
     $sesiAwal = old('sesi');
@@ -32,6 +40,17 @@
         'pilih' => $pilihSoal,
         'sesi' => $sesiAwal,
         'galat' => $galatSesi,
+        'kelasPilih' => $pilihKelas,
+        'pilihSiswa' => $pilihSiswa,
+        'siswa' => $daftarSiswa->map(fn ($s) => [
+            'id' => (int) $s->id,
+            'nama' => $s->name,
+            'nis' => $s->username,
+            'kelas_id' => $s->kelas_id ? (int) $s->kelas_id : null,
+            'kelas' => $s->kelas?->nama ?? 'Tanpa kelas',
+            // Teks pencarian disiapkan sekali di server
+            'teks' => mb_strtolower($s->name.' '.$s->username.' '.($s->kelas?->nama ?? '')),
+        ])->values()->all(),
         'semua' => $daftarSoal->map(fn ($s) => [
             'id' => $s->id,
             'mapel_id' => (string) $s->mapel_id,
@@ -45,6 +64,10 @@
     $errorKelas = array_merge(
         $errors->get('kelas_ids'),
         collect($errors->get('kelas_ids.*'))->flatten()->all()
+    );
+    $errorSiswa = array_merge(
+        $errors->get('siswa_ids'),
+        collect($errors->get('siswa_ids.*'))->flatten()->all()
     );
     $errorSoal = array_merge(
         $errors->get('soal_ids'),
@@ -71,6 +94,15 @@
                 galat: init.galat,
                 kunciBerikut: init.sesi.length + 1,
 
+                // Peserta: kelas + siswa per orang
+                kelasPilih: init.kelasPilih,
+                pilihSiswa: init.pilihSiswa,
+                siswaSemua: init.siswa,
+                siswaById: Object.fromEntries(init.siswa.map(s => [s.id, s])),
+                cari: '',
+                filterKelas: '',
+                batasTampil: 200,
+
                 tambahSesi() {
                     if (this.sesi.length >= 10) return;
                     this.sesi.push({ k: this.kunciBerikut++, mulai_at: '', selesai_at: '' });
@@ -81,6 +113,7 @@
                     this.galat = {};
                 },
 
+                // ---------- Soal ----------
                 get tampil() { return this.semua.filter(s => s.mapel_id === this.mapelId); },
                 get terpilih() { return this.tampil.filter(s => this.pilih.includes(s.id)); },
                 get jumlah() { return this.terpilih.length; },
@@ -97,6 +130,51 @@
                 },
                 pilihSemua() { this.pilih = this.tampil.map(s => s.id); },
                 kosongkan() { this.pilih = []; },
+
+                // ---------- Kelas ----------
+                toggleKelas(id) {
+                    this.kelasPilih = this.kelasPilih.includes(id)
+                        ? this.kelasPilih.filter(x => x !== id)
+                        : [...this.kelasPilih, id];
+                },
+
+                // ---------- Siswa ----------
+                // Siswa dari kelas yang sudah dicentang ikut otomatis, tidak perlu dipilih lagi
+                lewatKelas(s) { return s.kelas_id !== null && this.kelasPilih.includes(s.kelas_id); },
+
+                get hasilCari() {
+                    const k = this.cari.trim().toLowerCase();
+                    return this.siswaSemua.filter(s =>
+                        (!this.filterKelas || String(s.kelas_id) === this.filterKelas)
+                        && (!k || s.teks.includes(k))
+                    );
+                },
+                get tampilSiswa() { return this.hasilCari.slice(0, this.batasTampil); },
+
+                // Hanya siswa di luar kelas yang dicentang yang dikirim sebagai siswa_ids[]
+                get siswaTambahan() {
+                    return this.pilihSiswa.filter(id => {
+                        const s = this.siswaById[id];
+                        return s && !this.lewatKelas(s);
+                    });
+                },
+                get jumlahDariKelas() {
+                    return this.siswaSemua.filter(s => this.lewatKelas(s)).length;
+                },
+                get jumlahPeserta() { return this.jumlahDariKelas + this.siswaTambahan.length; },
+
+                toggleSiswa(id) {
+                    this.pilihSiswa = this.pilihSiswa.includes(id)
+                        ? this.pilihSiswa.filter(x => x !== id)
+                        : [...this.pilihSiswa, id];
+                },
+                pilihSemuaHasil() {
+                    const baru = this.hasilCari
+                        .filter(s => !this.lewatKelas(s))
+                        .map(s => s.id);
+                    this.pilihSiswa = [...new Set([...this.pilihSiswa, ...baru])];
+                },
+                kosongkanSiswa() { this.pilihSiswa = []; },
             };
         }
     </script>
@@ -242,13 +320,18 @@
                 {{-- ===================== Kartu 3: kelas peserta ===================== --}}
                 <div class="bg-white shadow-sm sm:rounded-lg p-6">
                     <h3 class="font-semibold text-gray-800">Kelas peserta</h3>
+                    <p class="mt-1 text-sm text-gray-600">
+                        Semua siswa aktif di kelas yang dicentang otomatis menjadi peserta.
+                        Untuk peserta per orang, gunakan pilihan siswa di bawah.
+                    </p>
 
                     <div class="mt-4 flex flex-wrap gap-3">
                         @forelse ($kelas as $k)
                             <label class="inline-flex items-center px-3 py-2 rounded border border-gray-200 hover:bg-gray-50 cursor-pointer">
                                 <input type="checkbox" name="kelas_ids[]" value="{{ $k->id }}"
                                        class="rounded border-gray-300"
-                                       @checked(in_array($k->id, $pilihKelas, true))>
+                                       :checked="kelasPilih.includes({{ $k->id }})"
+                                       @change="toggleKelas({{ $k->id }})">
                                 <span class="ml-2 text-sm text-gray-700">{{ $k->nama }}</span>
                             </label>
                         @empty
@@ -259,7 +342,116 @@
                     <x-input-error :messages="$errorKelas" class="mt-2" />
                 </div>
 
-                {{-- ===================== Kartu 4: pilih soal ===================== --}}
+                {{-- ===================== Kartu 4: siswa per orang ===================== --}}
+                <div class="bg-white shadow-sm sm:rounded-lg p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-semibold text-gray-800">Siswa per orang (opsional)</h3>
+
+                        <div class="flex flex-wrap items-center gap-2 text-sm">
+                            <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 whitespace-nowrap">
+                                Tambahan: <strong x-text="siswaTambahan.length"></strong> siswa
+                            </span>
+                            <span class="px-2 py-0.5 rounded-full bg-green-100 text-green-800 whitespace-nowrap">
+                                Total peserta: <strong x-text="jumlahPeserta"></strong> siswa
+                            </span>
+                        </div>
+                    </div>
+
+                    <p class="mt-2 text-sm text-gray-600">
+                        Cocok untuk ujian susulan, remedial, atau peserta dari kelas yang tidak dicentang di atas.
+                        Siswa dari kelas yang sudah dicentang ikut otomatis dan tidak perlu dipilih lagi.
+                    </p>
+
+                    {{-- Pencarian dan filter kelas --}}
+                    <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label for="cari-siswa" class="sr-only">Cari siswa</label>
+                            <input id="cari-siswa" type="search" x-model.debounce.200ms="cari"
+                                   @keydown.enter.prevent
+                                   placeholder="Cari nama, NIS, atau kelas..."
+                                   class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                        </div>
+
+                        <div>
+                            <label for="filter-kelas" class="sr-only">Filter kelas</label>
+                            <select id="filter-kelas" x-model="filterKelas"
+                                    class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                                <option value="">Semua kelas</option>
+                                @foreach ($kelas as $k)
+                                    <option value="{{ $k->id }}">{{ $k->nama }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                        <button type="button" @click="pilihSemuaHasil()"
+                                class="px-4 py-2 rounded bg-blue-600 text-white text-xs hover:bg-blue-700">
+                            Pilih semua hasil pencarian
+                        </button>
+                        <button type="button" @click="kosongkanSiswa()"
+                                class="px-4 py-2 rounded bg-gray-600 text-white text-xs hover:bg-gray-700">
+                            Kosongkan pilihan
+                        </button>
+                        <span class="text-xs text-gray-500">
+                            <span x-text="hasilCari.length"></span> siswa ditemukan
+                        </span>
+                    </div>
+
+                    <div class="mt-3 p-4 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700"
+                         x-show="hasilCari.length === 0">
+                        Tidak ada siswa yang cocok dengan pencarian.
+                    </div>
+
+                    <div class="mt-3 max-h-96 overflow-y-auto border border-gray-200 rounded-md divide-y"
+                         x-show="hasilCari.length > 0">
+                        <template x-for="s in tampilSiswa" :key="s.id">
+                            <label class="flex items-start gap-3 p-3"
+                                   :class="lewatKelas(s)
+                                       ? 'bg-gray-50 cursor-not-allowed'
+                                       : (pilihSiswa.includes(s.id) ? 'bg-green-50 cursor-pointer' : 'hover:bg-gray-50 cursor-pointer')">
+                                <input type="checkbox" class="mt-1 rounded border-gray-300"
+                                       :checked="lewatKelas(s) || pilihSiswa.includes(s.id)"
+                                       :disabled="lewatKelas(s)"
+                                       @change="toggleSiswa(s.id)">
+                                <span class="flex-1 text-sm" :class="lewatKelas(s) ? 'text-gray-400' : 'text-gray-700'">
+                                    <span class="font-medium" x-text="s.nama"></span>
+                                    <span class="ml-1 text-xs text-gray-500" x-text="s.nis ? '(' + s.nis + ')' : ''"></span>
+                                    <span class="ml-2 px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs whitespace-nowrap" x-text="s.kelas"></span>
+                                    <span class="ml-1 text-xs text-gray-500" x-show="lewatKelas(s)">ikut lewat kelas</span>
+                                </span>
+                            </label>
+                        </template>
+                    </div>
+
+                    <p class="mt-2 text-xs text-gray-500" x-show="hasilCari.length > batasTampil">
+                        Menampilkan <span x-text="batasTampil"></span> siswa pertama.
+                        Persempit pencarian atau pilih kelas untuk melihat sisanya.
+                    </p>
+
+                    {{-- Daftar siswa tambahan yang terpilih --}}
+                    <div class="mt-4" x-show="siswaTambahan.length > 0">
+                        <p class="text-sm font-medium text-gray-700">Siswa tambahan terpilih</p>
+                        <div class="mt-2 flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+                            <template x-for="id in siswaTambahan" :key="id">
+                                <span class="inline-flex items-center gap-1 pl-3 pr-1 py-1 rounded-full bg-green-100 text-green-800 text-xs">
+                                    <span x-text="siswaById[id].nama + ' (' + siswaById[id].kelas + ')'"></span>
+                                    <button type="button" @click="toggleSiswa(id)" aria-label="Hapus siswa"
+                                            class="w-5 h-5 rounded-full hover:bg-green-200 leading-none">&times;</button>
+                                </span>
+                            </template>
+                        </div>
+                    </div>
+
+                    {{-- Yang dikirim ke server: semua siswa tambahan, termasuk yang sedang tersaring --}}
+                    <template x-for="id in siswaTambahan" :key="'kirim-' + id">
+                        <input type="hidden" name="siswa_ids[]" :value="id">
+                    </template>
+
+                    <x-input-error :messages="$errorSiswa" class="mt-2" />
+                </div>
+
+                {{-- ===================== Kartu 5: pilih soal ===================== --}}
                 <div class="bg-white shadow-sm sm:rounded-lg p-6">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h3 class="font-semibold text-gray-800">Pilih soal dari bank soal</h3>

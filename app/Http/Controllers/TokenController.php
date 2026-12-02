@@ -46,7 +46,7 @@ class TokenController extends Controller
 
         return view('token.index', [
             'ujian' => $ujian,
-            'perKelas' => $tampil->groupBy(fn ($s) => $s->kelas->nama),
+            'perKelas' => $tampil->groupBy(fn ($s) => $s->kelas?->nama ?? 'Tanpa kelas'),
             'tokens' => $tokens,
             // Ringkasan tetap menghitung semua siswa, bukan hasil pencarian
             'total' => $siswa->count(),
@@ -110,7 +110,7 @@ class TokenController extends Controller
         return view('token.cetak', [
             'ujian' => $ujian,
             'perKelas' => $siswa->filter(fn ($s) => $tokens->has($s->id))
-                ->groupBy(fn ($s) => $s->kelas->nama),
+                ->groupBy(fn ($s) => $s->kelas?->nama ?? 'Tanpa kelas'),
             'tokens' => $tokens,
         ]);
     }
@@ -218,13 +218,11 @@ class TokenController extends Controller
         abort_unless($boleh, 403);
     }
 
-    /** Siswa aktif di kelas-kelas peserta ujian */
+    /** Siswa aktif peserta ujian: di kelas yang dipilih atau dipilih per orang */
     private function siswaPeserta(Ujian $ujian)
     {
-        return User::with('kelas')
-            ->where('role', User::ROLE_SISWA)
-            ->where('is_active', true)
-            ->whereIn('kelas_id', $ujian->kelas->pluck('id'))
+        return $ujian->pesertaQuery()
+            ->with('kelas')
             ->orderBy('kelas_id')
             ->orderBy('name');
     }
