@@ -250,13 +250,13 @@
 
                                     {{-- Reset token: siswa yang keluar sendiri bisa masuk lagi lewat QR dan melanjutkan --}}
                                     <td class="py-2 px-3 text-right whitespace-nowrap">
-                                        @if ($ujian->status === 'aktif' && $ss && $ss->status === 'berlangsung')
+                                        @if ($ujian->status === 'aktif' && $ss)
                                             <form
                                                 method="POST"
                                                 action="{{ route('token.reset', [$ujian, $p]) }}"
                                                 class="inline"
                                                 data-judul="Reset akses siswa?"
-                                                data-konfirmasi="Token {{ $p->name }} akan direset. Siswa bisa masuk lagi lewat QR dan melanjutkan ujian."
+                                                data-konfirmasi="Ujian {{ $p->name }} akan dibuka kembali dan token direset. Jawaban yang sudah ada tetap tersimpan, siswa melanjutkan lewat QR."
                                                 data-tombol="Ya, reset"
                                                 data-warna="#ca8a04"
                                             >

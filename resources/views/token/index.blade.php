@@ -64,6 +64,35 @@
                 </div>
             </div>
 
+            {{-- Pencarian siswa --}}
+            <div class="bg-white shadow-sm sm:rounded-lg p-6">
+                <form method="GET" action="{{ route('token.index', $ujian) }}" class="flex flex-wrap items-center gap-2">
+                    <input
+                        type="search"
+                        name="q"
+                        value="{{ $cari }}"
+                        placeholder="Cari nama, NIS, kelas, atau token..."
+                        autocomplete="off"
+                        class="w-full sm:w-80 rounded-md border-gray-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                    >
+
+                    <button type="submit" class="{{ $tombol }} bg-blue-600 hover:bg-blue-700">
+                        Cari
+                    </button>
+
+                    @if ($cari !== '')
+                        <a href="{{ route('token.index', $ujian) }}"
+                           class="inline-block px-4 py-2 border border-gray-300 rounded-md text-sm text-gray-700 hover:bg-gray-50">
+                            Hapus pencarian
+                        </a>
+
+                        <span class="text-sm text-gray-600">
+                            {{ $ditemukan }} siswa ditemukan untuk &quot;{{ $cari }}&quot;
+                        </span>
+                    @endif
+                </form>
+            </div>
+
             @forelse ($perKelas as $namaKelas => $daftar)
                 <div class="bg-white shadow-sm sm:rounded-lg p-6 overflow-x-auto">
                     <h4 class="font-semibold text-gray-800">Kelas {{ $namaKelas }}</h4>
@@ -103,7 +132,7 @@
                                             {{-- Konfirmasi lewat SweetAlert --}}
                                             <form method="POST" action="{{ route('token.reset', [$ujian, $s]) }}" class="inline"
                                                   data-judul="Reset token?"
-                                                  data-konfirmasi="Token {{ $s->name }} akan direset. Token lama tidak berlaku lagi."
+                                                  data-konfirmasi="Token {{ $s->name }} akan direset dan ujiannya dibuka kembali jika sudah selesai. Jawaban tetap tersimpan, token lama tidak berlaku lagi."
                                                   data-tombol="Ya, reset"
                                                   data-warna="#e11d48">
                                                 @csrf
@@ -119,7 +148,11 @@
                 </div>
             @empty
                 <div class="bg-white shadow-sm sm:rounded-lg p-6 text-gray-500">
-                    Belum ada siswa aktif di kelas peserta ujian ini.
+                    @if ($cari !== '')
+                        Tidak ada siswa yang cocok dengan &quot;{{ $cari }}&quot;.
+                    @else
+                        Belum ada siswa aktif di kelas peserta ujian ini.
+                    @endif
                 </div>
             @endforelse
 

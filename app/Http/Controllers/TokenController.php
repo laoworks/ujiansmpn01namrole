@@ -12,12 +12,13 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class TokenController extends Controller
 {
-    public function index(Ujian $ujian): View
+    public function index(Request $request, Ujian $ujian): View
     {
         $this->izin($ujian);
 
@@ -25,13 +26,31 @@ class TokenController extends Controller
         $siswa = $this->siswaPeserta($ujian)->get();
         $tokens = TokenUjian::where('ujian_id', $ujian->id)->get()->keyBy('user_id');
 
+        // Pencarian: nama, NIS (username), nama kelas, atau kode token
+        $cari = trim((string) $request->query('q', ''));
+        $tampil = $siswa;
+
+        if ($cari !== '') {
+            $kata = mb_strtolower($cari);
+
+            $tampil = $siswa->filter(function ($s) use ($kata, $tokens) {
+                return str_contains(mb_strtolower((string) $s->name), $kata)
+                    || str_contains(mb_strtolower((string) $s->username), $kata)
+                    || str_contains(mb_strtolower((string) ($s->kelas?->nama ?? '')), $kata)
+                    || str_contains(mb_strtolower((string) ($tokens->get($s->id)?->token ?? '')), $kata);
+            });
+        }
+
         return view('token.index', [
             'ujian' => $ujian,
-            'perKelas' => $siswa->groupBy(fn ($s) => $s->kelas->nama),
+            'perKelas' => $tampil->groupBy(fn ($s) => $s->kelas->nama),
             'tokens' => $tokens,
+            // Ringkasan tetap menghitung semua siswa, bukan hasil pencarian
             'total' => $siswa->count(),
             'adaToken' => $siswa->filter(fn ($s) => $tokens->has($s->id))->count(),
             'dipakai' => $siswa->filter(fn ($s) => $tokens->get($s->id)?->dipakai_at)->count(),
+            'cari' => $cari,
+            'ditemukan' => $tampil->count(),
         ]);
     }
 
@@ -136,12 +155,28 @@ class TokenController extends Controller
             ->where('user_id', $user->id)
             ->firstOrFail();
 
-        $token->update([
-            'token' => TokenUjian::buatKode(),
-            'dipakai_at' => null,
-        ]);
+        $sesi = SesiUjian::where('ujian_id', $ujian->id)
+            ->where('user_id', $user->id)
+            ->first();
 
-        return back()->with('status', 'Token '.$user->name.' berhasil direset. Siswa bisa memindai QR lagi.');
+        DB::transaction(function () use ($token, $sesi) {
+            // Token baru dan bisa dipakai lagi
+            $token->update([
+                'token' => TokenUjian::buatKode(),
+                'dipakai_at' => null,
+            ]);
+
+            // Buka kembali sesi yang otomatis selesai. Jawaban TIDAK dihapus.
+            if ($sesi && $sesi->status === 'selesai') {
+                $sesi->update([
+                    'status' => 'berlangsung',
+                    'selesai_at' => null,
+                    // 'nilai' => null,   // aktifkan jika nilai disimpan di tabel sesi
+                ]);
+            }
+        });
+
+        return back()->with('status', 'Ujian '.$user->name.' dibuka kembali. Jawaban tetap tersimpan, siswa bisa memindai QR lagi dan melanjutkan.');
     }
 
     /** Guru: hanya ujian miliknya. Pengawas: hanya ujian yang sedang aktif. */
