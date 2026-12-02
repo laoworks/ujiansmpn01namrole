@@ -146,8 +146,11 @@ Route::middleware(['auth', 'perangkat'])->group(function () {
             ->middleware('throttle:60,1')->name('ujian.lapor');
         Route::post('sesi/{sesi}/keluar', [UjianSiswaController::class, 'keluar'])
             ->middleware('throttle:10,1')->name('ujian.keluar');
-        Route::post('sesi/{sesi}/ping', [UjianSiswaController::class, 'ping'])
+
+        // Heartbeat: GET dari browser (Blade), POST tetap diterima untuk aplikasi Flutter
+        Route::match(['get', 'post'], 'sesi/{sesi}/ping', [UjianSiswaController::class, 'ping'])
             ->middleware('throttle:120,1')->name('ujian.ping');
+
         Route::post('sesi/{sesi}/kirim', [UjianSiswaController::class, 'kirim'])->name('ujian.kirim');
         Route::get('sesi/{sesi}/selesai', [UjianSiswaController::class, 'selesai'])->name('ujian.selesai');
     });

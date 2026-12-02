@@ -350,6 +350,9 @@ class UjianSiswaController extends Controller
             'kunci' => $sesi->kunci,                          // dikirim lewat header agar tidak bergantung pada session
         ];
 
+        // Halaman ujian baru dimuat: browser jelas masih hidup
+        $this->tandaiAktif($sesi);
+
         return response()
             ->view('siswa.kerjakan', [
                 'sesi' => $sesi,
@@ -396,6 +399,9 @@ class UjianSiswaController extends Controller
             // Dua request bersamaan membuat baris yang sama: perbarui yang sudah ada
             Jawaban::where($cari)->first()?->update($isi);
         }
+
+        // Siswa aktif menjawab: browser jelas masih hidup
+        $this->tandaiAktif($sesi);
 
         return response()->json(['ok' => true, 'sisa' => $sesi->sisaDetik()]);
     }
@@ -522,7 +528,10 @@ class UjianSiswaController extends Controller
         ]);
     }
 
-    /** Heartbeat: menjaga sesi tetap hidup, menyegarkan CSRF, dan menyinkronkan sisa waktu dengan server */
+    /**
+     * Heartbeat: menjaga sesi tetap hidup, menyegarkan CSRF, menyinkronkan sisa waktu dengan server,
+     * dan mendeteksi siswa yang pergi tanpa sempat dilaporkan JavaScript.
+     */
     public function ping(SesiUjian $sesi): JsonResponse
     {
         $this->milik($sesi);
@@ -532,10 +541,25 @@ class UjianSiswaController extends Controller
 
         $sesi->periksaKedaluwarsa();
 
+        $baru = false;
+
+        if ($sesi->status === 'berlangsung') {
+            $baru = $this->periksaSenyap($sesi);
+
+            if ($baru && $sesi->pelanggaranAktif() >= $this->batas($sesi)) {
+                $sesi->selesaikan();
+            } else {
+                $this->tandaiAktif($sesi);
+            }
+        }
+
         return response()->json([
             'csrf' => csrf_token(),
             'sisa' => $sesi->sisaDetik(),
             'selesai' => $sesi->status !== 'berlangsung',
+            'jumlah' => $sesi->pelanggaranAktif(),
+            'batas' => $this->batas($sesi),
+            'pelanggaran_baru' => $baru,
         ]);
     }
 
@@ -630,6 +654,59 @@ class UjianSiswaController extends Controller
 
         return $acuan !== null
             && $acuan->gt(now()->subSeconds(self::MASA_TENGGANG_DETIK));
+    }
+
+    /** Catat bahwa browser siswa masih hidup (tanpa mengubah updated_at) */
+    private function tandaiAktif(SesiUjian $sesi): void
+    {
+        SesiUjian::whereKey($sesi->id)->update(['terakhir_ping_at' => now()]);
+    }
+
+    /**
+     * Deteksi kepergian yang tidak sempat dilaporkan JavaScript
+     * (Chrome HP dibekukan atau dimatikan sistem saat di background).
+     * Mengembalikan true bila satu pelanggaran baru dicatat.
+     *
+     * Aturan: bila tidak ada ping lebih dari 'ujian.jeda_senyap' detik DAN tidak ada
+     * pelanggaran yang tercatat sejak ping terakhir, berarti browser pergi tanpa melapor.
+     * Hanya untuk klien 'browser'; aplikasi Android punya jalur sendiri lewat Flutter.
+     */
+    private function periksaSenyap(SesiUjian $sesi): bool
+    {
+        $terakhir = $sesi->terakhir_ping_at;
+
+        if ($sesi->klien !== 'browser' || ! $terakhir || $this->dalamMasaTenggang($sesi)) {
+            return false;
+        }
+
+        $jeda = now()->getTimestamp() - $terakhir->getTimestamp();
+
+        if ($jeda <= (int) config('ujian.jeda_senyap', 120)) {
+            return false;
+        }
+
+        // Browser sudah melapor sendiri selama jeda ini: jangan dihitung dua kali
+        $sudahTercatat = $sesi->log()
+            ->where('dihitung', true)
+            ->where('created_at', '>=', $terakhir)
+            ->exists();
+
+        if ($sudahTercatat) {
+            return false;
+        }
+
+        // Dua ping bersamaan untuk jeda yang sama hanya dihitung sekali
+        if (! Cache::add('senyap:'.$sesi->id.':'.$terakhir->getTimestamp(), 1, now()->addMinutes(10))) {
+            return false;
+        }
+
+        $sesi->log()->create([
+            'jenis' => 'keluar_halaman',
+            'keterangan' => 'Tidak ada sinyal dari browser selama '.$jeda.' detik (terdeteksi server).',
+            'dihitung' => true,
+        ]);
+
+        return true;
     }
 
     /** Simpan semua jawaban dari browser sekaligus (toleransi setelah waktu habis) */

@@ -27,6 +27,7 @@ class SesiUjian extends Model
         'skor',
         'skor_maks',
         'nilai',
+        'terakhir_ping_at',
     ];
 
     protected function casts(): array

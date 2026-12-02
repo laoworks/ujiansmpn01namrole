@@ -156,14 +156,17 @@
             ? crypto.randomUUID()
             : Date.now().toString(36) + Math.random().toString(36).slice(2);
 
+        // Di HP, keluar fullscreen bisa terpicu gestur/keyboard. Ubah ke true jika ingin tetap dihitung.
+        const HITUNG_FULLSCREEN_DI_HP = false;
+
         return {
             pel: { jumlah: init.pelanggaran, batas: init.batas },
             layar: '',            // '' | 'mulai' | 'peringatan'
             pesanPel: '',
-            episode: false,
             menutup: false,
             antri: [],
             terakhir: {},
+            terakhirPelanggaran: 0,
             bisaFullscreen: !!(document.fullscreenEnabled && document.documentElement.requestFullscreen),
 
             jagaUjian() {
@@ -178,26 +181,44 @@
                 const layarSentuh = window.matchMedia('(pointer: coarse)').matches;
 
                 if (!diAplikasi) {
-                    let hiddenSejak = 0;
                     let timerBlur = null;
 
-                    document.addEventListener('visibilitychange', () => {
-                        if (document.hidden) {
-                            hiddenSejak = Date.now();
-                            return;
-                        }
-                        const lama = hiddenSejak ? Date.now() - hiddenSejak : 0;
-                        hiddenSejak = 0;
-
+                    const cekBatas = () => {
                         if (this.pel.batas > 0 && this.pel.jumlah >= this.pel.batas) {
                             this.menutup = true;
                             window.location.href = init.urlSelesai;
-                        } else if (lama >= 3000) {   // kurang dari 3 detik tidak dihitung
-                            this.pelanggaran('keluar_halaman', 'Berpindah tab atau aplikasi');
+                            return true;
+                        }
+                        return false;
+                    };
+
+                    // Dilaporkan SAAT siswa pergi (bukan saat kembali), tanpa ambang waktu.
+                    // Chrome HP bisa membekukan halaman beberapa saat setelah hidden,
+                    // jadi laporan harus dikirim secepat mungkin.
+                    document.addEventListener('visibilitychange', () => {
+                        if (this.menutup) return;
+                        if (document.hidden) {
+                            this.pelanggaran('keluar_halaman', 'Berpindah tab atau keluar dari aplikasi');
+                        } else {
+                            cekBatas();
                         }
                     });
 
-                    // Blur hanya untuk perangkat dengan mouse; ditunda agar dialog tidak memicu pelanggaran palsu
+                    // Cadangan untuk Chrome mobile: kadang hanya pagehide yang terpicu
+                    window.addEventListener('pagehide', () => {
+                        if (this.menutup) return;
+                        this.pelanggaran('keluar_halaman', 'Meninggalkan halaman ujian');
+                    });
+
+                    // Halaman dipulihkan dari cache / dibekukan lalu dihidupkan lagi
+                    window.addEventListener('pageshow', (e) => {
+                        if (e.persisted && !this.menutup) cekBatas();
+                    });
+                    document.addEventListener('freeze', () => {
+                        if (!this.menutup) this.pelanggaran('keluar_halaman', 'Halaman dibekukan (aplikasi ditinggalkan)');
+                    });
+
+                    // Blur hanya untuk perangkat dengan mouse
                     if (!layarSentuh) {
                         window.addEventListener('blur', () => {
                             clearTimeout(timerBlur);
@@ -212,9 +233,9 @@
                 }
 
                 document.addEventListener('fullscreenchange', () => {
-                    if (!document.fullscreenElement && this.bisaFullscreen && !this.menutup && !layarSentuh) {
-                        this.pelanggaran('keluar_layar_penuh', 'Keluar dari layar penuh');
-                    }
+                    if (document.fullscreenElement || !this.bisaFullscreen || this.menutup) return;
+                    if (layarSentuh && !HITUNG_FULLSCREEN_DI_HP) return;
+                    this.pelanggaran('keluar_layar_penuh', 'Keluar dari layar penuh');
                 });
 
                 ['copy', 'cut', 'paste'].forEach((n) => document.addEventListener(n, (e) => {
@@ -257,11 +278,16 @@
             },
 
             // Pelanggaran yang dihitung.
-            // Jika batas tercapai: langsung dialihkan ke halaman selesai tanpa layar peringatan.
-            // Jika belum: layar peringatan tampil dan harus ditutup siswa.
+            // Satu kepergian bisa memicu beberapa event sekaligus (visibilitychange + pagehide + freeze),
+            // jadi event dalam 3 detik dianggap kepergian yang sama. Tidak ada lagi guard "episode"
+            // yang bisa macet: setiap kepergian berikutnya tetap dihitung.
             async pelanggaran(jenis, ket) {
-                if (this.menutup || this.episode) return;
-                this.episode = true;
+                if (this.menutup) return;
+
+                const t = Date.now();
+                if (t - this.terakhirPelanggaran < 3000) return;
+                this.terakhirPelanggaran = t;
+
                 this.pel.jumlah++;
 
                 const pesan = 'Terdeteksi: ' + ket + '.';
@@ -289,7 +315,7 @@
                 try {
                     const r = await fetch(init.urlLapor, {
                         method: 'POST',
-                        keepalive: true,
+                        keepalive: true,   // tetap terkirim walau halaman ditinggalkan
                         signal: ctl.signal,
                         headers: {
                             'Content-Type': 'application/json',
@@ -307,7 +333,8 @@
                     if (r.status === 419) { this.segarkanSesi(); throw new Error('csrf'); }
                     if (!r.ok) throw new Error('gagal'); // 429/5xx: diulang
                     const d = await r.json();
-                    this.pel.jumlah = d.jumlah;
+                    // Server adalah sumber kebenaran hitungan
+                    if (typeof d.jumlah === 'number') this.pel.jumlah = d.jumlah;
                     if (d.selesai) { this.menutup = true; window.location.href = init.urlSelesai; return true; }
                     return false;
                 } catch (e) {
@@ -337,7 +364,6 @@
             async lanjutkan() {
                 await this.masukLayarPenuh();
                 this.layar = '';
-                setTimeout(() => { this.episode = false; }, 1000);
             },
         };
     }
@@ -408,7 +434,7 @@
                 this.tick();
                 setInterval(() => this.tick(), 1000);
                 setInterval(() => this.ulangiTertunda(), 5000);
-                setInterval(() => this.segarkanSesi(), 30000);
+                setInterval(() => this.segarkanSesi(), 20000);
             },
 
             // Layar tidak mati sampai ujian selesai.
@@ -576,11 +602,13 @@
                 }
             },
 
-            // ---------- Heartbeat: jaga sesi, segarkan CSRF, sinkron timer ----------
+            // ---------- Heartbeat: jaga sesi, segarkan CSRF, sinkron timer, deteksi senyap di server ----------
 
             async segarkanSesi() {
                 try {
+                    // GET: route ping menerima GET dan POST, dan GET tidak bergantung pada token CSRF
                     const r = await fetch(init.urlPing, {
+                        cache: 'no-store',
                         headers: { 'Accept': 'application/json', 'X-Kunci-Sesi': init.kunci },
                     });
                     if (r.status === 401) { this.ditolak = 'login'; return; }
@@ -593,7 +621,14 @@
                         if (f) f.value = d.csrf;
                     }
                     if (typeof d.sisa === 'number') this.akhir = performance.now() + d.sisa * 1000; // waktu ikut server
-                    if (d.selesai) { this.menutup = true; window.location.href = init.urlSelesai; }
+                    if (typeof d.jumlah === 'number') this.pel.jumlah = d.jumlah;
+                    if (d.selesai) { this.menutup = true; window.location.href = init.urlSelesai; return; }
+
+                    // Server mendeteksi siswa pergi tanpa sempat dilaporkan browser
+                    if (d.pelanggaran_baru) {
+                        this.pesanPel = 'Terdeteksi: tidak ada sinyal dari browser (kemungkinan meninggalkan halaman ujian).';
+                        this.layar = 'peringatan';
+                    }
                 } catch (e) {}
             },
 
