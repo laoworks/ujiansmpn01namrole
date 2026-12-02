@@ -18,6 +18,9 @@ use Illuminate\View\View;
 
 class TokenController extends Controller
 {
+    /** Waktu minimal (detik) yang diberikan setelah sesi siswa dibuka kembali */
+    private const SISA_MINIMAL_DETIK = 300;
+
     public function index(Request $request, Ujian $ujian): View
     {
         $this->izin($ujian);
@@ -141,6 +144,10 @@ class TokenController extends Controller
         return back()->with('status', $baru->count().' token berhasil dibuat.');
     }
 
+    /**
+     * Reset siswa: token baru, sesi dibuka kembali, pelanggaran lama tidak dihitung lagi.
+     * Jawaban TIDAK dihapus.
+     */
     public function reset(Ujian $ujian, User $user): RedirectResponse
     {
         $this->izin($ujian);
@@ -166,14 +173,31 @@ class TokenController extends Controller
                 'dipakai_at' => null,
             ]);
 
-            // Buka kembali sesi yang otomatis selesai. Jawaban TIDAK dihapus.
-            if ($sesi && $sesi->status === 'selesai') {
-                $sesi->update([
-                    'status' => 'berlangsung',
-                    'selesai_at' => null,
-                    // 'nilai' => null,   // aktifkan jika nilai disimpan di tabel sesi
-                ]);
+            if (! $sesi) {
+                return;
             }
+
+            // Sisa waktu = waktu yang masih tersisa saat sesi ditutup (minimal SISA_MINIMAL_DETIK)
+            $akhir = $sesi->selesai_at ?? $sesi->batas_selesai_at;
+            $sisa = max(
+                self::SISA_MINIMAL_DETIK,
+                $sesi->batas_selesai_at->getTimestamp() - $akhir->getTimestamp()
+            );
+
+            // Buka kembali sesi. Nilai lama dikosongkan karena akan dihitung ulang saat selesai.
+            $sesi->update([
+                'status' => 'berlangsung',
+                'selesai_at' => null,
+                'batas_selesai_at' => now()->addSeconds($sisa),
+                'skor' => null,
+                'skor_maks' => null,
+                'nilai' => null,
+            ]);
+
+            // Pelanggaran lama tidak dihitung lagi, log tetap tersimpan sebagai arsip
+            $sesi->log()->getQuery()->toBase()
+                ->where('dihitung', true)
+                ->update(['dihitung' => false]);
         });
 
         return back()->with('status', 'Ujian '.$user->name.' dibuka kembali. Jawaban tetap tersimpan, siswa bisa memindai QR lagi dan melanjutkan.');
