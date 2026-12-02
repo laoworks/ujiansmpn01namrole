@@ -27,7 +27,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class UjianSiswaController extends Controller
 {
-    /** Kejadian dalam beberapa detik pertama sejak sesi dimulai diabaikan */
+    /** Kejadian dalam beberapa detik pertama sejak sesi dimulai (atau direset) diabaikan */
     private const MASA_TENGGANG_DETIK = 10;
 
     /** Toleransi (detik) setelah waktu habis untuk jawaban yang tertunda di browser */
@@ -124,8 +124,8 @@ class UjianSiswaController extends Controller
                 $tolak('Waktu ujian Anda sudah habis.');
             }
 
-            // Sudah melanggar sampai batas: akhiri sesi dan tolak untuk memulai lagi
-            if ($sesi->log()->where('dihitung', true)->count() >= $this->batasKlien($klien)) {
+            // Sudah melanggar sampai batas (sejak reset terakhir): akhiri sesi dan tolak untuk memulai lagi
+            if ($sesi->pelanggaranAktif() >= $this->batasKlien($klien)) {
                 $sesi->selesaikan();
                 $tolak('Ujian Anda sudah diakhiri karena pelanggaran.');
             }
@@ -300,7 +300,7 @@ class UjianSiswaController extends Controller
         }
 
         $batas = $this->batas($sesi);
-        $jumlahPelanggaran = $sesi->log()->where('dihitung', true)->count();
+        $jumlahPelanggaran = $sesi->pelanggaranAktif();
 
         if ($jumlahPelanggaran >= $batas) {
             $sesi->selesaikan();
@@ -410,10 +410,10 @@ class UjianSiswaController extends Controller
 
         $batas = $this->batas($sesi);
 
-        // Abaikan kejadian dalam masa tenggang setelah sesi dimulai
+        // Abaikan kejadian dalam masa tenggang setelah sesi dimulai atau direset
         if ($this->dalamMasaTenggang($sesi)) {
             return response()->json([
-                'jumlah' => $sesi->log()->where('dihitung', true)->count(),
+                'jumlah' => $sesi->pelanggaranAktif(),
                 'batas' => $batas,
                 'selesai' => false,
             ]);
@@ -429,7 +429,7 @@ class UjianSiswaController extends Controller
         if (! empty($data['kejadian'])
             && ! Cache::add('lapor:'.$sesi->id.':'.$data['kejadian'], 1, now()->addMinutes(10))) {
             return response()->json([
-                'jumlah' => $sesi->log()->where('dihitung', true)->count(),
+                'jumlah' => $sesi->pelanggaranAktif(),
                 'batas' => $batas,
                 'selesai' => false,
             ]);
@@ -451,7 +451,7 @@ class UjianSiswaController extends Controller
             ]);
         }
 
-        $jumlah = $sesi->log()->where('dihitung', true)->count();
+        $jumlah = $sesi->pelanggaranAktif();
         $selesai = false;
 
         if ($dihitung && $jumlah >= $batas) {
@@ -480,12 +480,12 @@ class UjianSiswaController extends Controller
 
         $batas = $this->batas($sesi);
 
-        // Abaikan kejadian dalam masa tenggang setelah sesi dimulai
+        // Abaikan kejadian dalam masa tenggang setelah sesi dimulai atau direset
         if ($this->dalamMasaTenggang($sesi)) {
             return response()->json([
                 'ok' => true,
                 'selesai' => false,
-                'jumlah' => $sesi->log()->where('dihitung', true)->count(),
+                'jumlah' => $sesi->pelanggaranAktif(),
                 'batas' => $batas,
             ]);
         }
@@ -504,7 +504,7 @@ class UjianSiswaController extends Controller
             ]);
         }
 
-        $jumlah = $sesi->log()->where('dihitung', true)->count();
+        $jumlah = $sesi->pelanggaranAktif();
         $selesai = $jumlah >= $batas;
 
         if ($selesai) {
@@ -615,11 +615,18 @@ class UjianSiswaController extends Controller
         return max(1, (int) $nilai);
     }
 
-    /** True jika sesi baru dimulai kurang dari MASA_TENGGANG_DETIK detik lalu */
+    /**
+     * True jika sesi baru dimulai atau baru direset kurang dari MASA_TENGGANG_DETIK detik lalu.
+     * Setelah reset, siswa perlu waktu memindai QR dan masuk layar penuh lagi.
+     */
     private function dalamMasaTenggang(SesiUjian $sesi): bool
     {
-        return $sesi->mulai_at !== null
-            && $sesi->mulai_at->gt(now()->subSeconds(self::MASA_TENGGANG_DETIK));
+        $acuan = collect([$sesi->mulai_at, $sesi->reset_at])
+            ->filter()
+            ->max();
+
+        return $acuan !== null
+            && $acuan->gt(now()->subSeconds(self::MASA_TENGGANG_DETIK));
     }
 
     /** Simpan semua jawaban dari browser sekaligus (toleransi setelah waktu habis) */

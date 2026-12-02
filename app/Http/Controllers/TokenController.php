@@ -18,7 +18,7 @@ use Illuminate\View\View;
 
 class TokenController extends Controller
 {
-    /** Waktu minimal (detik) yang diberikan setelah sesi siswa dibuka kembali */
+    /** Waktu minimal (detik) yang diberikan setelah sesi yang sudah ditutup dibuka kembali */
     private const SISA_MINIMAL_DETIK = 300;
 
     public function index(Request $request, Ujian $ujian): View
@@ -145,8 +145,9 @@ class TokenController extends Controller
     }
 
     /**
-     * Reset siswa: token baru, sesi dibuka kembali, pelanggaran lama tidak dihitung lagi.
-     * Jawaban TIDAK dihapus.
+     * Reset siswa: token baru dan hitungan pelanggaran mulai dari 0 lagi (lewat reset_at).
+     * Log pelanggaran TIDAK diubah dan jawaban TIDAK dihapus.
+     * Sesi yang sudah ditutup dibuka kembali dengan sisa waktu.
      */
     public function reset(Ujian $ujian, User $user): RedirectResponse
     {
@@ -177,27 +178,30 @@ class TokenController extends Controller
                 return;
             }
 
-            // Sisa waktu = waktu yang masih tersisa saat sesi ditutup (minimal SISA_MINIMAL_DETIK)
-            $akhir = $sesi->selesai_at ?? $sesi->batas_selesai_at;
-            $sisa = max(
-                self::SISA_MINIMAL_DETIK,
-                $sesi->batas_selesai_at->getTimestamp() - $akhir->getTimestamp()
-            );
+            $data = ['reset_at' => now()];
 
-            // Buka kembali sesi. Nilai lama dikosongkan karena akan dihitung ulang saat selesai.
-            $sesi->update([
-                'status' => 'berlangsung',
-                'selesai_at' => null,
-                'batas_selesai_at' => now()->addSeconds($sisa),
-                'skor' => null,
-                'skor_maks' => null,
-                'nilai' => null,
-            ]);
+            // Hanya sesi yang sudah ditutup yang dibuka kembali.
+            // Sesi yang masih berlangsung tidak diubah waktunya.
+            if ($sesi->status === 'selesai') {
+                // Sisa waktu = waktu yang masih tersisa saat sesi ditutup (minimal SISA_MINIMAL_DETIK)
+                $akhir = $sesi->selesai_at ?? $sesi->batas_selesai_at;
+                $sisa = max(
+                    self::SISA_MINIMAL_DETIK,
+                    $sesi->batas_selesai_at->getTimestamp() - $akhir->getTimestamp()
+                );
 
-            // Pelanggaran lama tidak dihitung lagi, log tetap tersimpan sebagai arsip
-            $sesi->log()->getQuery()->toBase()
-                ->where('dihitung', true)
-                ->update(['dihitung' => false]);
+                $data += [
+                    'status' => 'berlangsung',
+                    'selesai_at' => null,
+                    'batas_selesai_at' => now()->addSeconds($sisa),
+                    // Nilai lama dikosongkan, akan dihitung ulang saat siswa menyelesaikan ujian
+                    'skor' => null,
+                    'skor_maks' => null,
+                    'nilai' => null,
+                ];
+            }
+
+            $sesi->update($data);
         });
 
         return back()->with('status', 'Ujian '.$user->name.' dibuka kembali. Jawaban tetap tersimpan, siswa bisa memindai QR lagi dan melanjutkan.');

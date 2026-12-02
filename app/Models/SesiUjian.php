@@ -19,6 +19,7 @@ class SesiUjian extends Model
         'mulai_at',
         'batas_selesai_at',
         'selesai_at',
+        'reset_at',     // waktu reset terakhir; pelanggaran sebelumnya tidak dihitung
         'urutan',
         'kunci',
         'klien',        // app | seb | browser | lain
@@ -34,6 +35,7 @@ class SesiUjian extends Model
             'mulai_at' => 'datetime',
             'batas_selesai_at' => 'datetime',
             'selesai_at' => 'datetime',
+            'reset_at' => 'datetime',
             'urutan' => 'array',
             'nilai' => 'float',
         ];
@@ -125,5 +127,18 @@ class SesiUjian extends Model
             LogPelanggaran::class,
             'sesi_ujian_id'
         );
+    }
+
+    /**
+     * Jumlah pelanggaran yang dihitung sejak reset terakhir
+     * (atau sejak awal bila sesi belum pernah direset).
+     * Log tidak pernah dihapus atau diubah, jadi riwayat tetap utuh untuk pengawas.
+     */
+    public function pelanggaranAktif(): int
+    {
+        return $this->log()
+            ->where('dihitung', true)
+            ->when($this->reset_at, fn ($q) => $q->where('created_at', '>', $this->reset_at))
+            ->count();
     }
 }
