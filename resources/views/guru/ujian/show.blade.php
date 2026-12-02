@@ -261,8 +261,7 @@
                                                 data-warna="#ca8a04"
                                             >
                                                 @csrf
-                                                {{-- Jika route token.reset memakai PATCH/PUT, aktifkan baris di bawah --}}
-                                                {{-- @method('PATCH') --}}
+                                                @method('PATCH')
 
                                                 <button
                                                     type="submit"
