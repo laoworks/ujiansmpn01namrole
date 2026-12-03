@@ -33,10 +33,14 @@ class Penilai
                 $skor += $poin;
 
                 if ($j) {
+                    // Penilaian tidak boleh menimpa updated_at,
+                    // karena kolom itu dipakai sebagai waktu siswa menjawab.
+                    $j->timestamps = false;
                     $j->update([
                         'is_benar' => $dijawab ? $benar : null,
                         'poin_didapat' => $poin,
                     ]);
+                    $j->timestamps = true;
                 }
             }
 

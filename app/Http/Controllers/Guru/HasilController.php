@@ -62,6 +62,7 @@ class HasilController extends Controller
 
         $daftar = Soal::with('opsi')->whereIn('id', $sesi->urutan)->get()->keyBy('id');
         $jawaban = $sesi->jawaban()->get()->keyBy('soal_id');
+        $log = $sesi->log()->orderBy('created_at')->get();
 
         $baris = collect($sesi->urutan)->map(function ($id) use ($daftar, $jawaban) {
             $s = $daftar->get($id);
@@ -98,6 +99,8 @@ class HasilController extends Controller
             $prev = $t;
         }
 
+        $waktuTerakhir = $n > 0 ? $prev : null;
+
         $baris = $baris->map(fn ($b, $i) => $b + [
             'selisih' => $selisih[$i] ?? null,
             'urut_kerja' => $urutKerja[$i] ?? null,
@@ -108,13 +111,75 @@ class HasilController extends Controller
             ? max(0, $sesi->selesai_at->getTimestamp() - $sesi->mulai_at->getTimestamp())
             : null;
 
+        // ---- Ringkasan statistik ----
+        $daftarSelisih = $baris->pluck('selisih')->filter(fn ($v) => $v !== null);
+
+        $ringkasan = [
+            'total' => $baris->count(),
+            'dijawab' => $baris->where('dijawab', true)->count(),
+            'tidak_dijawab' => $baris->where('dijawab', false)->count(),
+            'benar' => $baris->filter(fn ($b) => $b['dijawab'] && $b['benar'])->count(),
+            'salah' => $baris->filter(fn ($b) => $b['dijawab'] && ! $b['benar'])->count(),
+            'ragu' => $baris->where('ragu', true)->count(),
+            'rata_selisih' => $daftarSelisih->isNotEmpty() ? (int) round($daftarSelisih->avg()) : null,
+            'maks_selisih' => $daftarSelisih->max(),
+            'min_selisih' => $daftarSelisih->min(),
+            'nomor_terlama' => $daftarSelisih->isNotEmpty() ? $daftarSelisih->sortDesc()->keys()->first() + 1 : null,
+            'nomor_tercepat' => $daftarSelisih->isNotEmpty() ? $daftarSelisih->sort()->keys()->first() + 1 : null,
+            // Jeda antara jawaban terakhir dan sesi ditutup
+            'sisa_akhir' => ($waktuTerakhir && $sesi->selesai_at)
+                ? max(0, $sesi->selesai_at->getTimestamp() - $waktuTerakhir)
+                : null,
+        ];
+
+        // ---- Linimasa: mulai, jawaban, pelanggaran, selesai ----
+        $linimasa = collect([[
+            'waktu' => $sesi->mulai_at,
+            'tipe' => 'mulai',
+            'teks' => 'Ujian dimulai',
+            'dihitung' => null,
+        ]]);
+
+        foreach ($baris as $i => $b) {
+            if ($b['waktu']) {
+                $linimasa->push([
+                    'waktu' => $b['waktu'],
+                    'tipe' => 'jawab',
+                    'teks' => 'Soal No. '.($i + 1).' dijawab'.($b['ragu'] ? ' (ragu-ragu)' : ''),
+                    'dihitung' => null,
+                ]);
+            }
+        }
+
+        foreach ($log as $l) {
+            $linimasa->push([
+                'waktu' => $l->created_at,
+                'tipe' => 'pelanggaran',
+                'teks' => (LogPelanggaran::LABEL[$l->jenis] ?? $l->jenis).($l->keterangan ? ' - '.$l->keterangan : ''),
+                'dihitung' => (bool) $l->dihitung,
+            ]);
+        }
+
+        if ($sesi->selesai_at) {
+            $linimasa->push([
+                'waktu' => $sesi->selesai_at,
+                'tipe' => 'selesai',
+                'teks' => 'Ujian selesai',
+                'dihitung' => null,
+            ]);
+        }
+
+        $linimasa = $linimasa->sortBy(fn ($e) => $e['waktu']->getTimestamp())->values();
+
         return view('guru.hasil.detail', [
             'ujian' => $ujian,
             'sesi' => $sesi,
             'baris' => $baris,
+            'ringkasan' => $ringkasan,
+            'linimasa' => $linimasa,
             'durasiTotal' => $durasiTotal,
             'tipeLabel' => Soal::TIPE_LABEL,
-            'log' => $sesi->log()->orderBy('created_at')->get(),
+            'log' => $log,
             'labelLog' => LogPelanggaran::LABEL,
         ]);
     }

@@ -1,8 +1,15 @@
 @php
     // Format detik menjadi "1 j 5 m 20 d"
-    $fmt = fn ($d) => $d === null
-        ? '-'
-        : ($d >= 3600 ? floor($d / 3600).' j ' : '').floor(($d % 3600) / 60).' m '.($d % 60).' d';
+    $fmt = function ($d) {
+        if ($d === null) {
+            return '-';
+        }
+        $d = (int) round($d);
+
+        return ($d >= 3600 ? floor($d / 3600).' j ' : '').floor(($d % 3600) / 60).' m '.($d % 60).' d';
+    };
+
+    $maksSelisih = max(1, (int) ($ringkasan['maks_selisih'] ?? 1));
 @endphp
 
 <x-app-layout>
@@ -11,7 +18,7 @@
     </x-slot>
 
     <div class="py-12">
-        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 space-y-6">
+        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 space-y-6" x-data="{ f: 'semua' }">
 
             @if (session('status'))
                 <div class="p-3 rounded bg-green-100 text-green-800">{{ session('status') }}</div>
@@ -42,6 +49,141 @@
                         <div class="text-sm text-gray-500">Skor {{ $sesi->skor ?? '-' }} / {{ $sesi->skor_maks ?? '-' }}</div>
                     </div>
                 </div>
+            </div>
+
+            {{-- Ringkasan --}}
+            <div class="bg-white shadow-sm sm:rounded-lg p-6">
+                <h4 class="font-semibold text-gray-800 mb-3">Ringkasan pengerjaan</h4>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                    <div class="rounded-lg bg-green-50 p-3">
+                        <div class="text-2xl font-bold text-green-700">{{ $ringkasan['benar'] }}</div>
+                        <div class="text-xs text-green-800">Benar</div>
+                    </div>
+                    <div class="rounded-lg bg-red-50 p-3">
+                        <div class="text-2xl font-bold text-red-700">{{ $ringkasan['salah'] }}</div>
+                        <div class="text-xs text-red-800">Salah</div>
+                    </div>
+                    <div class="rounded-lg bg-gray-100 p-3">
+                        <div class="text-2xl font-bold text-gray-700">{{ $ringkasan['tidak_dijawab'] }}</div>
+                        <div class="text-xs text-gray-600">Tidak dijawab</div>
+                    </div>
+                    <div class="rounded-lg bg-yellow-50 p-3">
+                        <div class="text-2xl font-bold text-yellow-700">{{ $ringkasan['ragu'] }}</div>
+                        <div class="text-xs text-yellow-800">Ragu-ragu</div>
+                    </div>
+                </div>
+
+                <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                    <div class="flex justify-between border-b py-1">
+                        <dt class="text-gray-500">Soal terjawab</dt>
+                        <dd class="font-semibold text-gray-800">{{ $ringkasan['dijawab'] }} / {{ $ringkasan['total'] }}</dd>
+                    </div>
+                    <div class="flex justify-between border-b py-1">
+                        <dt class="text-gray-500">Rata-rata jarak antar jawaban</dt>
+                        <dd class="font-semibold text-gray-800">{{ $fmt($ringkasan['rata_selisih']) }}</dd>
+                    </div>
+                    <div class="flex justify-between border-b py-1">
+                        <dt class="text-gray-500">Jarak terpanjang</dt>
+                        <dd class="font-semibold text-gray-800">
+                            {{ $fmt($ringkasan['maks_selisih']) }}
+                            @if ($ringkasan['nomor_terlama']) <span class="text-gray-500 font-normal">(No. {{ $ringkasan['nomor_terlama'] }})</span> @endif
+                        </dd>
+                    </div>
+                    <div class="flex justify-between border-b py-1">
+                        <dt class="text-gray-500">Jarak terpendek</dt>
+                        <dd class="font-semibold text-gray-800">
+                            {{ $fmt($ringkasan['min_selisih']) }}
+                            @if ($ringkasan['nomor_tercepat']) <span class="text-gray-500 font-normal">(No. {{ $ringkasan['nomor_tercepat'] }})</span> @endif
+                        </dd>
+                    </div>
+                    <div class="flex justify-between border-b py-1">
+                        <dt class="text-gray-500">Jawaban terakhir sampai selesai</dt>
+                        <dd class="font-semibold text-gray-800">{{ $fmt($ringkasan['sisa_akhir']) }}</dd>
+                    </div>
+                    <div class="flex justify-between border-b py-1">
+                        <dt class="text-gray-500">Pelanggaran dihitung</dt>
+                        <dd class="font-semibold text-gray-800">{{ $log->where('dihitung', true)->count() }}</dd>
+                    </div>
+                </dl>
+
+                <p class="mt-3 text-xs text-gray-400">
+                    Jarak waktu dihitung dari waktu terakhir jawaban diubah. Angka besar belum tentu berarti siswa berpikir lama;
+                    bisa juga siswa idle atau membuka soal lain. Gunakan sebagai indikasi, bukan bukti.
+                </p>
+            </div>
+
+            {{-- Peta soal --}}
+            <div class="bg-white shadow-sm sm:rounded-lg p-6">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h4 class="font-semibold text-gray-800">Peta soal</h4>
+                    <div class="flex flex-wrap gap-1 text-xs">
+                        <button type="button" @click="f = 'semua'"
+                                :class="f === 'semua' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
+                                class="px-3 py-1 rounded-full">Semua</button>
+                        <button type="button" @click="f = 'benar'"
+                                :class="f === 'benar' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
+                                class="px-3 py-1 rounded-full">Benar</button>
+                        <button type="button" @click="f = 'salah'"
+                                :class="f === 'salah' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
+                                class="px-3 py-1 rounded-full">Salah</button>
+                        <button type="button" @click="f = 'tidak'"
+                                :class="f === 'tidak' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
+                                class="px-3 py-1 rounded-full">Tidak dijawab</button>
+                        <button type="button" @click="f = 'ragu'"
+                                :class="f === 'ragu' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
+                                class="px-3 py-1 rounded-full">Ragu-ragu</button>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                    @foreach ($baris as $b)
+                        @php
+                            $kotak = ! $b['dijawab']
+                                ? 'bg-gray-300 text-gray-700'
+                                : ($b['benar'] ? 'bg-green-500 text-white' : 'bg-red-500 text-white');
+                        @endphp
+                        <a href="#soal-{{ $loop->iteration }}"
+                           title="No. {{ $loop->iteration }}{{ $b['ragu'] ? ' (ragu-ragu)' : '' }}"
+                           class="w-8 h-8 flex items-center justify-center rounded text-xs font-semibold {{ $kotak }} {{ $b['ragu'] ? 'ring-2 ring-yellow-400' : '' }}">
+                            {{ $loop->iteration }}
+                        </a>
+                    @endforeach
+                </div>
+
+                <div class="mt-3 flex flex-wrap gap-4 text-xs text-gray-500">
+                    <span><span class="inline-block w-3 h-3 rounded bg-green-500 align-middle"></span> Benar</span>
+                    <span><span class="inline-block w-3 h-3 rounded bg-red-500 align-middle"></span> Salah</span>
+                    <span><span class="inline-block w-3 h-3 rounded bg-gray-300 align-middle"></span> Tidak dijawab</span>
+                    <span><span class="inline-block w-3 h-3 rounded bg-white ring-2 ring-yellow-400 align-middle"></span> Ragu-ragu</span>
+                </div>
+            </div>
+
+            {{-- Linimasa --}}
+            <div class="bg-white shadow-sm sm:rounded-lg p-6">
+                <h4 class="font-semibold text-gray-800 mb-3">Linimasa pengerjaan</h4>
+
+                <ol class="max-h-80 overflow-y-auto space-y-2 text-sm">
+                    @foreach ($linimasa as $e)
+                        @php
+                            $titik = match ($e['tipe']) {
+                                'mulai', 'selesai' => 'bg-violet-600',
+                                'pelanggaran' => $e['dihitung'] ? 'bg-red-500' : 'bg-gray-400',
+                                default => 'bg-indigo-400',
+                            };
+                        @endphp
+                        <li class="flex items-start gap-3">
+                            <span class="mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 {{ $titik }}"></span>
+                            <span class="w-20 shrink-0 text-gray-500 whitespace-nowrap">{{ $e['waktu']->format('H:i:s') }}</span>
+                            <span class="{{ $e['tipe'] === 'pelanggaran' ? ($e['dihitung'] ? 'text-red-700' : 'text-gray-500') : 'text-gray-800' }}">
+                                {{ $e['teks'] }}
+                                @if ($e['tipe'] === 'pelanggaran' && ! $e['dihitung'])
+                                    <span class="text-xs">(hanya dicatat)</span>
+                                @endif
+                            </span>
+                        </li>
+                    @endforeach
+                </ol>
             </div>
 
             {{-- Catatan pelanggaran --}}
@@ -84,10 +226,14 @@
             @foreach ($baris as $b)
                 @php
                     $s = $b['soal'];
+                    $status = ! $b['dijawab'] ? 'tidak' : ($b['benar'] ? 'benar' : 'salah');
                     $garis = ! $b['dijawab'] ? 'border-gray-300' : ($b['benar'] ? 'border-green-500' : 'border-red-500');
+                    $lebar = $b['selisih'] !== null ? max(2, round($b['selisih'] / $maksSelisih * 100)) : 0;
                 @endphp
 
-                <div class="bg-white shadow-sm sm:rounded-lg p-6 border-l-4 {{ $garis }}">
+                <div id="soal-{{ $loop->iteration }}"
+                     x-show="f === 'semua' || f === '{{ $status }}' || (f === 'ragu' && {{ $b['ragu'] ? 'true' : 'false' }})"
+                     class="bg-white shadow-sm sm:rounded-lg p-6 border-l-4 scroll-mt-4 {{ $garis }}">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="font-semibold">No. {{ $loop->iteration }}</span>
@@ -105,17 +251,26 @@
                                 <span class="px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-800 whitespace-nowrap">Ditandai ragu-ragu</span>
                             @endif
                         </div>
-
-                        <div class="flex flex-wrap items-center gap-2">
-                            @if ($b['selisih'] !== null)
-                                <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 whitespace-nowrap"
-                                      title="Jarak dari jawaban sebelumnya (atau dari mulai ujian)">
-                                    ⏱ {{ $fmt($b['selisih']) }} &middot; dikerjakan ke-{{ $b['urut_kerja'] }}
-                                </span>
-                            @endif
-                            <span class="font-semibold whitespace-nowrap">{{ $b['poin'] }} / {{ $s->poin }} poin</span>
-                        </div>
+                        <span class="font-semibold whitespace-nowrap">{{ $b['poin'] }} / {{ $s->poin }} poin</span>
                     </div>
+
+                    {{-- Waktu pengerjaan soal ini --}}
+                    @if ($b['selisih'] !== null)
+                        <div class="mt-3">
+                            <div class="flex flex-wrap items-center justify-between gap-x-4 text-xs text-gray-500">
+                                <span>
+                                    ⏱ <span class="font-semibold text-indigo-700">{{ $fmt($b['selisih']) }}</span>
+                                    dari jawaban sebelumnya
+                                </span>
+                                <span>
+                                    Dikerjakan ke-{{ $b['urut_kerja'] }} &middot; jam {{ $b['waktu']->format('H:i:s') }}
+                                </span>
+                            </div>
+                            <div class="mt-1 h-1.5 w-full rounded-full bg-gray-100">
+                                <div class="h-1.5 rounded-full bg-indigo-400" style="width: {{ $lebar }}%"></div>
+                            </div>
+                        </div>
+                    @endif
 
                     @if ($s->stimulus)
                         <div class="mt-3 p-3 bg-gray-50 rounded text-gray-700 text-sm whitespace-pre-line">{{ $s->stimulus }}</div>
