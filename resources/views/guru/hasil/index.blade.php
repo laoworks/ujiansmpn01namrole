@@ -73,6 +73,35 @@
                 </div>
             </div>
 
+            {{-- BARU: Pencarian & filter --}}
+            @if ($perKelas->isNotEmpty())
+                <div class="bg-white shadow-sm sm:rounded-lg p-6">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <div class="relative flex-1 min-w-[220px]">
+                            <input type="search" id="cari-siswa" autocomplete="off"
+                                   placeholder="Cari nama, NIS, atau kelas..."
+                                   class="w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-violet-600 focus:ring-violet-600">
+                        </div>
+
+                        <select id="filter-status"
+                                class="rounded border border-gray-300 px-3 py-2 text-sm focus:border-violet-600 focus:ring-violet-600">
+                            <option value="semua">Semua status</option>
+                            <option value="belum">Belum mulai</option>
+                            <option value="mengerjakan">Mengerjakan</option>
+                            <option value="selesai">Selesai</option>
+                            <option value="pelanggaran">Ada pelanggaran</option>
+                        </select>
+
+                        <button type="button" id="reset-cari"
+                                class="px-4 py-2 rounded bg-gray-100 text-gray-700 text-sm hover:bg-gray-200">
+                            Reset
+                        </button>
+                    </div>
+
+                    <p id="info-cari" class="mt-3 text-sm text-gray-500"></p>
+                </div>
+            @endif
+
             {{-- Satu kartu tabel per kelas --}}
             @foreach ($perKelas as $namaKelas => $daftar)
                 @php
@@ -82,7 +111,7 @@
                         ->avg('nilai');
                 @endphp
 
-                <div class="bg-white shadow-sm sm:rounded-lg p-6 overflow-x-auto">
+                <div class="kartu-kelas bg-white shadow-sm sm:rounded-lg p-6 overflow-x-auto">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <h4 class="font-semibold text-gray-800">Kelas {{ $namaKelas }}</h4>
                         <span class="text-sm text-gray-600">
@@ -107,9 +136,15 @@
                         </thead>
                         <tbody>
                             @foreach ($daftar as $s)
-                                @php($x = $sesi->get($s->id))
+                                @php
+                                    $x = $sesi->get($s->id);
+                                    $statusBaris = ! $x ? 'belum' : ($x->status === 'berlangsung' ? 'mengerjakan' : 'selesai');
+                                @endphp
 
-                                <tr class="border-b hover:bg-gray-50">
+                                <tr class="baris-siswa border-b hover:bg-gray-50"
+                                    data-cari="{{ mb_strtolower($s->username.' '.$s->name.' '.$namaKelas) }}"
+                                    data-status="{{ $statusBaris }}"
+                                    data-pelanggaran="{{ $x && $x->pelanggaran > 0 ? '1' : '0' }}">
                                     <td class="py-2 px-3">{{ $s->username }}</td>
                                     <td class="py-2 px-3">{{ $s->name }}</td>
                                     <td class="py-2 px-3">
@@ -155,6 +190,11 @@
                 <div class="bg-white shadow-sm sm:rounded-lg p-6 text-gray-500">Belum ada peserta.</div>
             @endif
 
+            {{-- BARU: tampil bila pencarian tidak menemukan siapa pun --}}
+            <div id="kosong-cari" style="display:none;" class="bg-white shadow-sm sm:rounded-lg p-6 text-gray-500">
+                Tidak ada siswa yang cocok dengan pencarian.
+            </div>
+
             <a href="{{ route('guru.ujian.show', $ujian) }}" class="inline-block text-gray-100 rounded-sm bg-violet-700 p-2 py-3">&larr; Kembali ke detail ujian</a>
         </div>
     </div>
@@ -183,5 +223,64 @@
                 });
             @endif
         });
+    </script>
+
+    {{-- BARU: pencarian & filter (JavaScript biasa, tanpa Alpine) --}}
+    <script>
+        (function () {
+            var input = document.getElementById('cari-siswa');
+            var status = document.getElementById('filter-status');
+            var reset = document.getElementById('reset-cari');
+            var info = document.getElementById('info-cari');
+            var kosong = document.getElementById('kosong-cari');
+
+            if (!input) { return; }
+
+            var baris = document.querySelectorAll('.baris-siswa');
+            var kartu = document.querySelectorAll('.kartu-kelas');
+
+            function terapkan() {
+                var kata = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+                var st = status.value;
+                var tampil = 0;
+
+                baris.forEach(function (tr) {
+                    var teks = tr.dataset.cari;
+
+                    // Semua kata yang diketik harus ada di nama, NIS, atau kelas
+                    var cocokKata = kata.every(function (k) { return teks.indexOf(k) !== -1; });
+
+                    var cocokStatus = st === 'semua'
+                        || (st === 'pelanggaran' ? tr.dataset.pelanggaran === '1' : tr.dataset.status === st);
+
+                    var cocok = cocokKata && cocokStatus;
+                    tr.style.display = cocok ? '' : 'none';
+                    if (cocok) { tampil++; }
+                });
+
+                // Sembunyikan kartu kelas yang tidak punya baris cocok
+                kartu.forEach(function (k) {
+                    var ada = k.querySelectorAll('.baris-siswa:not([style*="display: none"])').length > 0;
+                    k.style.display = ada ? '' : 'none';
+                });
+
+                var aktif = kata.length > 0 || st !== 'semua';
+                info.textContent = aktif
+                    ? 'Menampilkan ' + tampil + ' dari ' + baris.length + ' siswa.'
+                    : '';
+                kosong.style.display = (aktif && tampil === 0) ? '' : 'none';
+            }
+
+            input.addEventListener('input', terapkan);
+            status.addEventListener('change', terapkan);
+            reset.addEventListener('click', function () {
+                input.value = '';
+                status.value = 'semua';
+                terapkan();
+                input.focus();
+            });
+
+            terapkan();
+        })();
     </script>
 </x-app-layout>
