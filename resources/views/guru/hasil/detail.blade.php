@@ -1,3 +1,10 @@
+@php
+    // Format detik menjadi "1 j 5 m 20 d"
+    $fmt = fn ($d) => $d === null
+        ? '-'
+        : ($d >= 3600 ? floor($d / 3600).' j ' : '').floor(($d % 3600) / 60).' m '.($d % 60).' d';
+@endphp
+
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">Detail Jawaban Siswa</h2>
@@ -22,6 +29,11 @@
                             NIS {{ $sesi->user->username }} &middot; Kelas {{ $sesi->user->kelas?->nama ?? '-' }}
                             &middot; {{ $ujian->judul }}
                         </p>
+                        <div class="text-xs text-gray-500 mt-2">
+                            Mulai: {{ $sesi->mulai_at->format('d M Y H:i:s') }}<br>
+                            Selesai: {{ $sesi->selesai_at?->format('d M Y H:i:s') ?? 'Masih mengerjakan' }}<br>
+                            Durasi: <span class="font-semibold text-gray-700">{{ $fmt($durasiTotal) }}</span>
+                        </div>
                     </div>
                     <div class="text-right">
                         <div class="text-3xl font-bold text-gray-900">
@@ -93,7 +105,16 @@
                                 <span class="px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-800 whitespace-nowrap">Ditandai ragu-ragu</span>
                             @endif
                         </div>
-                        <span class="font-semibold whitespace-nowrap">{{ $b['poin'] }} / {{ $s->poin }} poin</span>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if ($b['selisih'] !== null)
+                                <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 whitespace-nowrap"
+                                      title="Jarak dari jawaban sebelumnya (atau dari mulai ujian)">
+                                    ⏱ {{ $fmt($b['selisih']) }} &middot; dikerjakan ke-{{ $b['urut_kerja'] }}
+                                </span>
+                            @endif
+                            <span class="font-semibold whitespace-nowrap">{{ $b['poin'] }} / {{ $s->poin }} poin</span>
+                        </div>
                     </div>
 
                     @if ($s->stimulus)

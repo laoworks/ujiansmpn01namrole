@@ -66,22 +66,53 @@ class HasilController extends Controller
         $baris = collect($sesi->urutan)->map(function ($id) use ($daftar, $jawaban) {
             $s = $daftar->get($id);
             $j = $jawaban->get($id);
+            $dijawab = $j && $j->jawaban !== null;
 
             return [
                 'soal' => $s,
                 'jawaban' => $this->teksJawaban($s, $j?->jawaban),
                 'kunci' => $this->teksKunci($s),
-                'dijawab' => $j && $j->jawaban !== null,
+                'dijawab' => $dijawab,
                 'benar' => $j?->is_benar,
                 'poin' => $j?->poin_didapat ?? 0,
                 'ragu' => (bool) $j?->ragu,
+                // Waktu terakhir jawaban diubah (updated_at)
+                'waktu' => $dijawab ? $j->updated_at : null,
             ];
         })->filter(fn ($b) => $b['soal'])->values();
+
+        // Jarak waktu dihitung berdasarkan urutan pengerjaan sebenarnya (bukan nomor soal)
+        $prev = $sesi->mulai_at->getTimestamp();
+        $selisih = [];
+        $urutKerja = [];
+        $n = 0;
+
+        $terurut = $baris
+            ->filter(fn ($b) => $b['waktu'])
+            ->sortBy(fn ($b) => $b['waktu']->getTimestamp());
+
+        foreach ($terurut as $i => $b) {
+            $t = $b['waktu']->getTimestamp();
+            $selisih[$i] = max(0, $t - $prev);
+            $urutKerja[$i] = ++$n;
+            $prev = $t;
+        }
+
+        $baris = $baris->map(fn ($b, $i) => $b + [
+            'selisih' => $selisih[$i] ?? null,
+            'urut_kerja' => $urutKerja[$i] ?? null,
+        ]);
+
+        // Total durasi pengerjaan (detik); null bila sesi belum selesai
+        $durasiTotal = $sesi->selesai_at
+            ? max(0, $sesi->selesai_at->getTimestamp() - $sesi->mulai_at->getTimestamp())
+            : null;
 
         return view('guru.hasil.detail', [
             'ujian' => $ujian,
             'sesi' => $sesi,
             'baris' => $baris,
+            'durasiTotal' => $durasiTotal,
             'tipeLabel' => Soal::TIPE_LABEL,
             'log' => $sesi->log()->orderBy('created_at')->get(),
             'labelLog' => LogPelanggaran::LABEL,
@@ -124,12 +155,16 @@ class HasilController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // BOM supaya Excel membaca UTF-8
 
-            fputcsv($out, ['No', 'NIS', 'Nama', 'Kelas', 'Status', 'Mulai', 'Selesai', 'Skor', 'Skor Maksimal', 'Nilai'], ';');
+            fputcsv($out, ['No', 'NIS', 'Nama', 'Kelas', 'Status', 'Mulai', 'Selesai', 'Durasi (menit)', 'Skor', 'Skor Maksimal', 'Nilai'], ';');
 
             $no = 0;
             foreach ($siswa as $s) {
                 $x = $sesi->get($s->id);
                 $selesai = $x && $x->status === 'selesai';
+
+                $durasiMenit = ($x && $x->selesai_at)
+                    ? round(max(0, $x->selesai_at->getTimestamp() - $x->mulai_at->getTimestamp()) / 60, 1)
+                    : null;
 
                 fputcsv($out, [
                     ++$no,
@@ -139,6 +174,7 @@ class HasilController extends Controller
                     ! $x ? 'Belum mulai' : ($selesai ? 'Selesai' : 'Mengerjakan'),
                     $x?->mulai_at->format('d/m/Y H:i') ?? '',
                     $x?->selesai_at?->format('d/m/Y H:i') ?? '',
+                    $angka($durasiMenit),
                     $selesai ? $x->skor : '',
                     $selesai ? $x->skor_maks : '',
                     $selesai ? $angka($x->nilai) : '',
