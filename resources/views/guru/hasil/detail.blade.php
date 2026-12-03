@@ -18,7 +18,7 @@
     </x-slot>
 
     <div class="py-12">
-        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 space-y-6" x-data="{ f: 'semua' }">
+        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
             @if (session('status'))
                 <div class="p-3 rounded bg-green-100 text-green-800">{{ session('status') }}</div>
@@ -115,47 +115,40 @@
 
             {{-- Peta soal --}}
             <div class="bg-white shadow-sm sm:rounded-lg p-6">
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.75rem;">
                     <h4 class="font-semibold text-gray-800">Peta soal</h4>
-                    <div class="flex flex-wrap gap-1 text-xs">
-                        <button type="button" @click="f = 'semua'"
-                                :class="f === 'semua' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
-                                class="px-3 py-1 rounded-full">Semua</button>
-                        <button type="button" @click="f = 'benar'"
-                                :class="f === 'benar' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
-                                class="px-3 py-1 rounded-full">Benar</button>
-                        <button type="button" @click="f = 'salah'"
-                                :class="f === 'salah' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
-                                class="px-3 py-1 rounded-full">Salah</button>
-                        <button type="button" @click="f = 'tidak'"
-                                :class="f === 'tidak' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
-                                class="px-3 py-1 rounded-full">Tidak dijawab</button>
-                        <button type="button" @click="f = 'ragu'"
-                                :class="f === 'ragu' ? 'bg-violet-700 text-white' : 'bg-gray-100 text-gray-700'"
-                                class="px-3 py-1 rounded-full">Ragu-ragu</button>
+                    <div id="filter-soal" style="display:flex;flex-wrap:wrap;gap:.25rem;font-size:.75rem;">
+                        <button type="button" data-filter="semua" class="filter-btn" style="padding:.25rem .75rem;border-radius:9999px;border:0;cursor:pointer;">Semua</button>
+                        <button type="button" data-filter="benar" class="filter-btn" style="padding:.25rem .75rem;border-radius:9999px;border:0;cursor:pointer;">Benar</button>
+                        <button type="button" data-filter="salah" class="filter-btn" style="padding:.25rem .75rem;border-radius:9999px;border:0;cursor:pointer;">Salah</button>
+                        <button type="button" data-filter="tidak" class="filter-btn" style="padding:.25rem .75rem;border-radius:9999px;border:0;cursor:pointer;">Tidak dijawab</button>
+                        <button type="button" data-filter="ragu" class="filter-btn" style="padding:.25rem .75rem;border-radius:9999px;border:0;cursor:pointer;">Ragu-ragu</button>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap gap-1.5">
+                <div style="display:flex;flex-wrap:wrap;gap:.375rem;">
                     @foreach ($baris as $b)
                         @php
-                            $kotak = ! $b['dijawab']
-                                ? 'bg-gray-300 text-gray-700'
-                                : ($b['benar'] ? 'bg-green-500 text-white' : 'bg-red-500 text-white');
+                            $warna = ! $b['dijawab']
+                                ? 'background:#d1d5db;color:#374151;'
+                                : ($b['benar'] ? 'background:#22c55e;color:#fff;' : 'background:#ef4444;color:#fff;');
+                            $cincin = $b['ragu'] ? 'box-shadow:0 0 0 2px #facc15;' : '';
                         @endphp
                         <a href="#soal-{{ $loop->iteration }}"
+                           data-target="soal-{{ $loop->iteration }}"
+                           class="kotak-soal"
                            title="No. {{ $loop->iteration }}{{ $b['ragu'] ? ' (ragu-ragu)' : '' }}"
-                           class="w-8 h-8 flex items-center justify-center rounded text-xs font-semibold {{ $kotak }} {{ $b['ragu'] ? 'ring-2 ring-yellow-400' : '' }}">
+                           style="width:2rem;height:2rem;display:flex;align-items:center;justify-content:center;border-radius:.25rem;font-size:.75rem;font-weight:600;text-decoration:none;{{ $warna }}{{ $cincin }}">
                             {{ $loop->iteration }}
                         </a>
                     @endforeach
                 </div>
 
-                <div class="mt-3 flex flex-wrap gap-4 text-xs text-gray-500">
-                    <span><span class="inline-block w-3 h-3 rounded bg-green-500 align-middle"></span> Benar</span>
-                    <span><span class="inline-block w-3 h-3 rounded bg-red-500 align-middle"></span> Salah</span>
-                    <span><span class="inline-block w-3 h-3 rounded bg-gray-300 align-middle"></span> Tidak dijawab</span>
-                    <span><span class="inline-block w-3 h-3 rounded bg-white ring-2 ring-yellow-400 align-middle"></span> Ragu-ragu</span>
+                <div style="margin-top:.75rem;display:flex;flex-wrap:wrap;gap:1rem;font-size:.75rem;color:#6b7280;">
+                    <span><span style="display:inline-block;width:.75rem;height:.75rem;border-radius:.125rem;background:#22c55e;vertical-align:middle;"></span> Benar</span>
+                    <span><span style="display:inline-block;width:.75rem;height:.75rem;border-radius:.125rem;background:#ef4444;vertical-align:middle;"></span> Salah</span>
+                    <span><span style="display:inline-block;width:.75rem;height:.75rem;border-radius:.125rem;background:#d1d5db;vertical-align:middle;"></span> Tidak dijawab</span>
+                    <span><span style="display:inline-block;width:.75rem;height:.75rem;border-radius:.125rem;background:#fff;box-shadow:0 0 0 2px #facc15;vertical-align:middle;"></span> Ragu-ragu</span>
                 </div>
             </div>
 
@@ -232,8 +225,10 @@
                 @endphp
 
                 <div id="soal-{{ $loop->iteration }}"
-                     x-show="f === 'semua' || f === '{{ $status }}' || (f === 'ragu' && {{ $b['ragu'] ? 'true' : 'false' }})"
-                     class="bg-white shadow-sm sm:rounded-lg p-6 border-l-4 scroll-mt-4 {{ $garis }}">
+                     data-status="{{ $status }}"
+                     data-ragu="{{ $b['ragu'] ? '1' : '0' }}"
+                     style="scroll-margin-top:1rem;"
+                     class="kartu-soal bg-white shadow-sm sm:rounded-lg p-6 border-l-4 {{ $garis }}">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
                         <div class="flex flex-wrap items-center gap-2">
                             <span class="font-semibold">No. {{ $loop->iteration }}</span>
@@ -300,4 +295,45 @@
             <a href="{{ route('guru.hasil.index', $ujian) }}" class="inline-block text-gray-100 rounded-sm bg-violet-700 p-2 py-3">&larr; Kembali ke hasil ujian</a>
         </div>
     </div>
+    {{-- Filter & navigasi peta soal (JavaScript biasa, tanpa Alpine) --}}
+    <script>
+        (function () {
+            var kartu = document.querySelectorAll('.kartu-soal');
+            var tombol = document.querySelectorAll('.filter-btn');
+            var aktif = 'semua';
+
+            function terapkan(f) {
+                aktif = f;
+
+                kartu.forEach(function (k) {
+                    var cocok = f === 'semua'
+                        || k.dataset.status === f
+                        || (f === 'ragu' && k.dataset.ragu === '1');
+                    k.style.display = cocok ? '' : 'none';
+                });
+
+                tombol.forEach(function (t) {
+                    var on = t.dataset.filter === f;
+                    t.style.background = on ? '#6d28d9' : '#f3f4f6';
+                    t.style.color = on ? '#ffffff' : '#374151';
+                });
+            }
+
+            tombol.forEach(function (t) {
+                t.addEventListener('click', function () { terapkan(t.dataset.filter); });
+            });
+
+            // Klik kotak nomor: tampilkan semua soal dulu supaya target pasti terlihat, lalu gulir
+            document.querySelectorAll('.kotak-soal').forEach(function (a) {
+                a.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    if (aktif !== 'semua') { terapkan('semua'); }
+                    var target = document.getElementById(a.dataset.target);
+                    if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+                });
+            });
+
+            terapkan('semua');
+        })();
+    </script>
 </x-app-layout>
