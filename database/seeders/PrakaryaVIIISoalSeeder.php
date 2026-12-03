@@ -2,8 +2,6 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Support\Facades\Storage;
-
 /**
  * Soal Sumatif Akhir Semester Ganjil 2026/2027
  * Mapel : Prakarya | Kelas VIII | SMP Negeri 01 Namrole
@@ -13,13 +11,12 @@ use Illuminate\Support\Facades\Storage;
  * CATATAN: file docx tidak memuat kunci jawaban. Kunci di bawah ini disusun dari isi soal,
  * mohon dicocokkan dengan kunci guru (soal bertanda "CEK" paling perlu diperiksa).
  *
+ * GAMBAR: seeder TIDAK mengunggah gambar. Soal yang butuh gambar (PG no. 8, 9, 18)
+ * diberi penanda "[GAMBAR ...]" di awal stimulus. Unggah gambar secara manual lewat
+ * panel guru, lalu HAPUS teks penanda tersebut dari stimulus.
+ *
  * SEBELUM DIJALANKAN:
- *  1. Salin 3 gambar ke database/seeders/assets/ :
- *       - kulit-telur-lem-tembak.jpg   (PG no. 8)
- *       - infografik-3r.jpg            (PG no. 9)
- *       - keranjang-anyam-koran.jpg    (PG no. 18)
- *  2. Pastikan sudah menjalankan:  php artisan storage:link
- *  3. Pastikan nama mapel "Prakarya" ada di tabel `mapel`.
+ *  - Pastikan nama mapel "Prakarya" ada di tabel `mapel`.
  *
  * Jalankan: php artisan db:seed --class=PrakaryaVIIISoalSeeder --force
  */
@@ -29,39 +26,16 @@ class PrakaryaVIIISoalSeeder extends BaseSoalSeeder
 
     public function run(): void
     {
-        $gambar = [];
-        foreach ([
-            'telur'     => 'kulit-telur-lem-tembak.jpg',
-            'tiga_r'    => 'infografik-3r.jpg',
-            'keranjang' => 'keranjang-anyam-koran.jpg',
-        ] as $kunci => $file) {
-            $path = $this->salinGambar($file);
-            if ($path === null) {
-                return;
-            }
-            $gambar[$kunci] = $path;
-        }
-
         $this->simpan('Prakarya', array_merge(
-            $this->soalPg($gambar),
+            $this->soalPg(),
             $this->soalPgKompleks(),
             $this->soalBenarSalah(),
         ), self::USERNAME_GURU);
-    }
 
-    /** Menyalin gambar dari database/seeders/assets ke storage/app/public/soal, mengembalikan path-nya. */
-    private function salinGambar(string $namaFile): ?string
-    {
-        $asal = __DIR__ . '/assets/' . $namaFile;
-        if (! is_file($asal)) {
-            $this->command->error("Gambar tidak ditemukan: database/seeders/assets/{$namaFile}");
-            return null;
-        }
-
-        $tujuan = 'soal/' . $namaFile;
-        Storage::disk('public')->put($tujuan, file_get_contents($asal));
-
-        return $tujuan;
+        $this->command?->warn('Soal yang perlu diunggah gambarnya secara manual (cari teks "[GAMBAR" di stimulus):');
+        $this->command?->warn('  - PG no. 8  : kulit telur + lem tembak');
+        $this->command?->warn('  - PG no. 9  : infografik 3R');
+        $this->command?->warn('  - PG no. 18 : keranjang anyam koran');
     }
 
     /* ------------------------------------------------------------------ */
@@ -106,7 +80,7 @@ class PrakaryaVIIISoalSeeder extends BaseSoalSeeder
     /* A. Pilihan Ganda (20 soal)                                         */
     /* ------------------------------------------------------------------ */
 
-    private function soalPg(array $gambar): array
+    private function soalPg(): array
     {
         return [
             // 1 (C)
@@ -167,8 +141,7 @@ class PrakaryaVIIISoalSeeder extends BaseSoalSeeder
                 'Berdasarkan gambar tersebut, energi yang diperlukan agar limbah kulit telur bisa menempel dengan sempurna adalah ....',
                 ['Energi panas', 'Energi listrik', 'Energi kimia', 'Energi manusia'],
                 'B',
-                null,
-                $gambar['telur']
+                '[GAMBAR NO. 8 - unggah foto: kulit telur ditempel dengan lem tembak. Hapus teks ini setelah gambar diunggah]'
             ),
             // 9 (C)
             $this->pgH(
@@ -180,8 +153,7 @@ class PrakaryaVIIISoalSeeder extends BaseSoalSeeder
                     'Meningkatkan pendapatan ekonomi masyarakat',
                 ],
                 'C',
-                null,
-                $gambar['tiga_r']
+                '[GAMBAR NO. 9 - unggah infografik konsep 3R (Reduce, Reuse, Recycle). Hapus teks ini setelah gambar diunggah]'
             ),
             // 10 (A)
             $this->pgH(
@@ -271,8 +243,7 @@ class PrakaryaVIIISoalSeeder extends BaseSoalSeeder
                 'Gambar di atas merupakan salah satu bentuk kerajinan limbah organik dengan menggunakan teknik ....',
                 ['Tempel', 'Pilin', 'Anyam', 'Ukir'],
                 'C',
-                null,
-                $gambar['keranjang']
+                '[GAMBAR NO. 18 - unggah foto keranjang anyam dari koran. Hapus teks ini setelah gambar diunggah]'
             ),
             // 19 (D)
             $this->pgH(
