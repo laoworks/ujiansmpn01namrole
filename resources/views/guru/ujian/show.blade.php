@@ -209,6 +209,28 @@
                 <div class="bg-white shadow-sm sm:rounded-lg p-6 overflow-x-auto">
                     <h4 class="font-semibold text-gray-800">Peserta dan sesinya</h4>
 
+                    {{-- Pencarian dan filter status peserta --}}
+                    <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label for="cari-peserta" class="sr-only">Cari peserta</label>
+                            <input id="cari-peserta" type="search" placeholder="Cari nama atau kelas..."
+                                   autocomplete="off"
+                                   class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                        </div>
+
+                        <div>
+                            <label for="status-peserta" class="sr-only">Filter status</label>
+                            <select id="status-peserta"
+                                    class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                                <option value="">Semua status</option>
+                                <option value="Belum ikut">Belum ikut</option>
+                                <option value="Mengerjakan">Mengerjakan</option>
+                                <option value="Selesai">Selesai</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p id="info-peserta" class="mt-2 text-xs text-gray-500"></p>
+
                     <table class="w-full text-left text-sm mt-3">
                         <thead>
                             <tr class="border-b bg-gray-100 text-gray-700">
@@ -222,7 +244,7 @@
                             </tr>
                         </thead>
 
-                        <tbody>
+                        <tbody id="tbody-peserta">
                             @forelse ($pesertaList as $p)
                                 @php
                                     $ss = $sesiMap->get($p->id);
@@ -232,7 +254,10 @@
                                         default => ['Mengerjakan', 'bg-blue-100 text-blue-700'],
                                     };
                                 @endphp
-                                <tr class="border-b hover:bg-gray-50">
+                                <tr class="border-b hover:bg-gray-50"
+                                    data-baris
+                                    data-teks="{{ mb_strtolower($p->name.' '.($p->kelas?->nama ?? '')) }}"
+                                    data-status="{{ $label }}">
                                     <td class="py-2 px-3">{{ $loop->iteration }}</td>
                                     <td class="py-2 px-3 text-gray-800">{{ $p->name }}</td>
                                     <td class="py-2 px-3">{{ $p->kelas?->nama ?? '-' }}</td>
@@ -278,6 +303,13 @@
                                     <td colspan="7" class="py-6 px-3 text-center text-gray-500">Belum ada peserta.</td>
                                 </tr>
                             @endforelse
+
+                            {{-- Muncul bila filter tidak menemukan apa pun --}}
+                            <tr id="kosong-peserta" class="hidden">
+                                <td colspan="7" class="py-6 px-3 text-center text-gray-500">
+                                    Tidak ada peserta yang cocok.
+                                </td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -286,6 +318,15 @@
             {{-- Kartu daftar soal --}}
             <div class="bg-white shadow-sm sm:rounded-lg p-6 overflow-x-auto">
                 <h4 class="font-semibold text-gray-800">Daftar soal</h4>
+
+                {{-- Pencarian soal --}}
+                <div class="mt-3">
+                    <label for="cari-soal" class="sr-only">Cari soal</label>
+                    <input id="cari-soal" type="search" placeholder="Cari isi pertanyaan atau tipe soal..."
+                           autocomplete="off"
+                           class="block w-full border-gray-300 rounded-md shadow-sm text-sm">
+                </div>
+                <p id="info-soal" class="mt-2 text-xs text-gray-500"></p>
 
                 <table class="w-full text-left text-sm mt-3">
                     <thead>
@@ -297,9 +338,11 @@
                         </tr>
                     </thead>
 
-                    <tbody>
+                    <tbody id="tbody-soal">
                         @foreach ($soalList as $s)
-                            <tr class="border-b hover:bg-gray-50">
+                            <tr class="border-b hover:bg-gray-50"
+                                data-baris
+                                data-teks="{{ mb_strtolower($s->pertanyaan.' '.($tipeLabel[$s->tipe] ?? $s->tipe)) }}">
                                 <td class="py-2 px-3">{{ $loop->iteration }}</td>
 
                                 <td class="py-2 px-3">
@@ -315,6 +358,12 @@
                                 <td class="py-2 px-3">{{ $s->poin }}</td>
                             </tr>
                         @endforeach
+
+                        <tr id="kosong-soal" class="hidden">
+                            <td colspan="4" class="py-6 px-3 text-center text-gray-500">
+                                Tidak ada soal yang cocok.
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -368,6 +417,64 @@
 
         </div>
     </div>
+
+    {{-- Pencarian tabel --}}
+    <script>
+        // Penyaring tabel: cocokkan teks pencarian (dan status, bila ada)
+        // ke atribut data-teks / data-status pada setiap baris.
+        function pasangFilter({ input, status, tbody, kosong, info, satuan }) {
+            const elInput = document.getElementById(input);
+            const elStatus = status ? document.getElementById(status) : null;
+            const elTbody = document.getElementById(tbody);
+            const elKosong = document.getElementById(kosong);
+            const elInfo = document.getElementById(info);
+            if (! elInput || ! elTbody) return;
+
+            const baris = Array.from(elTbody.querySelectorAll('tr[data-baris]'));
+            let timer;
+
+            function saring() {
+                const k = elInput.value.trim().toLowerCase();
+                const st = elStatus ? elStatus.value : '';
+                let cocok = 0;
+
+                baris.forEach((tr) => {
+                    const lolos = (! k || tr.dataset.teks.includes(k))
+                        && (! st || tr.dataset.status === st);
+                    tr.classList.toggle('hidden', ! lolos);
+                    if (lolos) cocok++;
+                });
+
+                if (elKosong) elKosong.classList.toggle('hidden', cocok > 0 || baris.length === 0);
+
+                if (elInfo) {
+                    const disaring = k || st;
+                    elInfo.textContent = disaring
+                        ? cocok + ' dari ' + baris.length + ' ' + satuan + ' ditemukan'
+                        : '';
+                }
+            }
+
+            elInput.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(saring, 150);
+            });
+            if (elStatus) elStatus.addEventListener('change', saring);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            pasangFilter({
+                input: 'cari-peserta', status: 'status-peserta',
+                tbody: 'tbody-peserta', kosong: 'kosong-peserta',
+                info: 'info-peserta', satuan: 'peserta',
+            });
+            pasangFilter({
+                input: 'cari-soal',
+                tbody: 'tbody-soal', kosong: 'kosong-soal',
+                info: 'info-soal', satuan: 'soal',
+            });
+        });
+    </script>
 
     {{-- Notifikasi dan konfirmasi SweetAlert --}}
     <script>
