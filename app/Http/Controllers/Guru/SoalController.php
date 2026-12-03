@@ -24,23 +24,36 @@ class SoalController extends Controller
 
     public function index(Request $request): View
     {
+        $mapelId = $request->input('mapel_id');
+        $tipe = $request->input('tipe');
+        $kata = trim((string) $request->input('q', ''));
+
         $soal = Soal::with('mapel')
             ->where('guru_id', $request->user()->id)
             ->when(
-                $request->mapel_id,
-                fn ($query, $id) => $query->where('mapel_id', $id)
+                is_numeric($mapelId),
+                fn ($query) => $query->where('mapel_id', (int) $mapelId)
             )
             ->when(
-                $request->tipe,
-                fn ($query, $tipe) => $query->where('tipe', $tipe)
+                is_string($tipe) && array_key_exists($tipe, Soal::TIPE_LABEL),
+                fn ($query) => $query->where('tipe', $tipe)
             )
             ->when(
-                $request->q,
-                fn ($query, $kata) => $query->where(
-                    'pertanyaan',
-                    'like',
-                    "%{$kata}%"
-                )
+                $kata !== '',
+                function ($query) use ($kata) {
+                    // Escape karakter khusus LIKE agar "%" dan "_" dicari apa adanya
+                    $like = '%' . str_replace(
+                        ['\\', '%', '_'],
+                        ['\\\\', '\\%', '\\_'],
+                        mb_substr($kata, 0, 100)
+                    ) . '%';
+
+                    // Dikelompokkan agar kondisi OR tidak merusak filter guru_id
+                    $query->where(function ($q) use ($like) {
+                        $q->where('pertanyaan', 'like', $like)
+                            ->orWhere('stimulus', 'like', $like);
+                    });
+                }
             )
             ->latest()
             ->paginate(10)

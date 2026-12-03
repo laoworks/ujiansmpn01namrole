@@ -5,6 +5,10 @@
         </h2>
     </x-slot>
 
+    @php
+        $adaFilter = request()->filled('mapel_id') || request()->filled('tipe') || request()->filled('q');
+    @endphp
+
     <div class="py-12">
         <div class="max-w-6xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
@@ -12,7 +16,7 @@
             <div class="bg-white shadow-sm sm:rounded-lg p-6">
                 <div class="flex flex-wrap gap-3 items-center justify-between">
 
-                    <form method="GET" class="flex flex-wrap gap-2">
+                    <form method="GET" action="{{ route('guru.soal.index') }}" class="flex flex-wrap gap-2 items-center">
                         <select
                             name="mapel_id"
                             class="border-gray-300 rounded-md shadow-sm"
@@ -58,6 +62,15 @@
                         >
                             Cari
                         </button>
+
+                        @if ($adaFilter)
+                            <a
+                                href="{{ route('guru.soal.index') }}"
+                                class="px-4 py-2 bg-gray-200 text-gray-700 rounded-md text-xs font-semibold uppercase tracking-widest hover:bg-gray-300"
+                            >
+                                Reset
+                            </a>
+                        @endif
                     </form>
 
                     <div class="flex gap-2">
@@ -76,6 +89,16 @@
                         </a>
                     </div>
                 </div>
+
+                {{-- Ringkasan hasil pencarian --}}
+                @if ($adaFilter)
+                    <p class="mt-4 text-sm text-gray-600">
+                        Menampilkan {{ $soal->total() }} soal
+                        @if (request()->filled('q'))
+                            untuk kata kunci <strong>"{{ request('q') }}"</strong>
+                        @endif
+                    </p>
+                @endif
             </div>
 
             {{-- Tabel bank soal --}}
@@ -95,11 +118,11 @@
                         @forelse ($soal as $s)
                             <tr class="border-b hover:bg-gray-50">
                                 <td class="py-2 px-3">
-                                    {{ \Illuminate\Support\Str::limit($s->pertanyaan, 80) }}
+                                    {{ \Illuminate\Support\Str::limit(strip_tags($s->pertanyaan), 80) }}
                                 </td>
 
                                 <td class="py-2 px-3">
-                                    {{ $s->mapel->nama }}
+                                    {{ $s->mapel->nama ?? '-' }}
                                 </td>
 
                                 <td class="py-2 px-3">
@@ -151,14 +174,14 @@
                         @empty
                             <tr>
                                 <td colspan="5" class="py-4 px-3 text-gray-500">
-                                    Belum ada soal.
+                                    {{ $adaFilter ? 'Soal tidak ditemukan.' : 'Belum ada soal.' }}
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
 
-                {{-- Pagination --}}
+                {{-- Pagination (filter ikut terbawa lewat withQueryString di controller) --}}
                 <div class="mt-4">
                     {{ $soal->links() }}
                 </div>
