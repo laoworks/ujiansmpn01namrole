@@ -1,3 +1,7 @@
+@php
+    $kataCari = trim((string) request('q', ''));
+@endphp
+
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight">
@@ -8,11 +12,16 @@
     <div class="py-12">
         <div class="max-w-6xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
-            {{-- Ringkasan dan tombol buat ujian --}}
+            {{-- Ringkasan, pencarian, dan tombol buat ujian --}}
             <div class="bg-white shadow-sm sm:rounded-lg p-6">
                 <div class="flex flex-wrap gap-3 items-center justify-between">
                     <p class="text-sm text-gray-600">
-                        Total <span class="font-semibold text-gray-800">{{ $ujian->total() }}</span> ujian
+                        @if ($kataCari !== '')
+                            Ditemukan <span class="font-semibold text-gray-800">{{ $ujian->total() }}</span> ujian
+                            untuk &ldquo;<span class="font-semibold text-gray-800">{{ $kataCari }}</span>&rdquo;
+                        @else
+                            Total <span class="font-semibold text-gray-800">{{ $ujian->total() }}</span> ujian
+                        @endif
                     </p>
 
                     <a
@@ -22,6 +31,29 @@
                         + Buat Ujian
                     </a>
                 </div>
+
+                {{-- BARU: form pencarian (dicari di semua halaman) --}}
+                <form method="GET" action="{{ route('guru.ujian.index') }}" class="mt-4 flex flex-wrap items-center gap-2">
+                    <input
+                        type="search"
+                        name="q"
+                        value="{{ $kataCari }}"
+                        autocomplete="off"
+                        placeholder="Cari judul ujian atau mapel..."
+                        class="flex-1 min-w-[220px] rounded border border-gray-300 px-3 py-2 text-sm focus:border-violet-600 focus:ring-violet-600"
+                    >
+
+                    <button type="submit" class="px-4 py-2 rounded bg-violet-700 text-white text-sm hover:bg-violet-800">
+                        Cari
+                    </button>
+
+                    @if ($kataCari !== '')
+                        <a href="{{ route('guru.ujian.index') }}"
+                           class="px-4 py-2 rounded bg-gray-100 text-gray-700 text-sm hover:bg-gray-200">
+                            Reset
+                        </a>
+                    @endif
+                </form>
             </div>
 
             {{-- Tabel ujian --}}
@@ -131,24 +163,37 @@
                         @empty
                             <tr>
                                 <td colspan="8" class="py-8 px-3 text-center">
-                                    <p class="text-gray-500">Belum ada ujian.</p>
+                                    @if ($kataCari !== '')
+                                        <p class="text-gray-500">
+                                            Tidak ada ujian yang cocok dengan &ldquo;{{ $kataCari }}&rdquo;.
+                                        </p>
 
-                                    <a
-                                        href="{{ route('guru.ujian.create') }}"
-                                        class="inline-block mt-3 text-sm text-blue-600 hover:text-blue-700"
-                                    >
-                                        Buat ujian pertama &rarr;
-                                    </a>
+                                        <a
+                                            href="{{ route('guru.ujian.index') }}"
+                                            class="inline-block mt-3 text-sm text-blue-600 hover:text-blue-700"
+                                        >
+                                            Tampilkan semua ujian
+                                        </a>
+                                    @else
+                                        <p class="text-gray-500">Belum ada ujian.</p>
+
+                                        <a
+                                            href="{{ route('guru.ujian.create') }}"
+                                            class="inline-block mt-3 text-sm text-blue-600 hover:text-blue-700"
+                                        >
+                                            Buat ujian pertama &rarr;
+                                        </a>
+                                    @endif
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
 
-                {{-- Pagination --}}
+                {{-- Pagination (kata pencarian ikut terbawa ke halaman berikutnya) --}}
                 @if ($ujian->hasPages())
                     <div class="mt-4">
-                        {{ $ujian->links() }}
+                        {{ $ujian->withQueryString()->links() }}
                     </div>
                 @endif
             </div>
