@@ -282,7 +282,9 @@
             // jadi event dalam 3 detik dianggap kepergian yang sama. Tidak ada lagi guard "episode"
             // yang bisa macet: setiap kepergian berikutnya tetap dihitung.
             async pelanggaran(jenis, ket) {
-                if (this.menutup) return;
+                // Saat hasil akhir sedang dikirim (mungkin menunggu jaringan), siswa boleh
+                // berpindah ke pengaturan Wi-Fi tanpa dihitung melanggar.
+                if (this.menutup || this.mengirimAkhir) return;
 
                 const t = Date.now();
                 if (t - this.terakhirPelanggaran < 3000) return;
@@ -412,6 +414,8 @@
             gagalBeruntun: 0,
             ditolak: '',           // '' | 'perangkat' | 'login'
             panel: false,          // daftar nomor soal (laci di HP)
+            mengirimAkhir: false,  // sedang mengirim hasil akhir (menunggu jaringan bila perlu)
+            statusKirim: '',       // '' | 'mengirim' | 'menunggu'
 
             get s() {
                 return this.soal[this.idx] || {};
@@ -435,6 +439,12 @@
                 setInterval(() => this.tick(), 1000);
                 setInterval(() => this.ulangiTertunda(), 5000);
                 setInterval(() => this.segarkanSesi(), 20000);
+
+                // Begitu koneksi kembali, langsung kirim ulang jawaban tertunda dan sinkronkan sesi
+                window.addEventListener('online', () => {
+                    this.ulangiTertunda();
+                    this.segarkanSesi();
+                });
             },
 
             // Layar tidak mati sampai ujian selesai.
@@ -463,11 +473,9 @@
                 const p = (n) => String(n).padStart(2, '0');
                 this.waktu = (j > 0 ? j + ':' : '') + p(m) + ':' + p(d);
 
-                if (this.sisa <= 0 && !this.menutup) {
-                    this.menutup = true;
-                    lepasLayar();
-                    this.isiForm();
-                    document.getElementById('form-kirim').submit();
+                // Waktu habis: kirim hasil akhir. Bila jaringan buruk, terus dicoba sampai berhasil.
+                if (this.sisa <= 0 && !this.mengirimAkhir && !this.menutup) {
+                    this.kirimAkhir();
                 }
             },
 
@@ -664,6 +672,58 @@
                 } catch (e) {}
             },
 
+            // Kirim hasil akhir lewat fetch, bukan submit form biasa, supaya halaman tidak hilang
+            // bila jaringan putus. Terus dicoba sampai berhasil, dan langsung dicoba lagi saat online.
+            async kirimAkhir() {
+                if (this.mengirimAkhir) return;
+                this.mengirimAkhir = true;
+                this.statusKirim = 'mengirim';
+                lepasLayar();
+                this.cadangLokal();
+
+                const form = document.getElementById('form-kirim');
+                let percobaan = 0;
+
+                while (true) {
+                    const ctl = new AbortController();
+                    const timer = setTimeout(() => ctl.abort(), 20000);
+                    try {
+                        this.isiForm();
+                        const r = await fetch(form.action, {
+                            method: 'POST',
+                            body: new FormData(form),
+                            signal: ctl.signal,
+                            redirect: 'follow',
+                            headers: {
+                                'Accept': 'text/html',
+                                'X-CSRF-TOKEN': csrf(),
+                                'X-Kunci-Sesi': init.kunci,
+                            },
+                        });
+
+                        if (r.status === 409) { window.location.href = init.urlDashboard; return; }
+                        if (r.status === 419) { await this.segarkanSesi(); throw new Error('csrf'); }
+                        if (!r.ok) throw new Error('gagal');
+
+                        this.menutup = true;
+                        try { localStorage.removeItem(kunciLokal); } catch (e) {}
+                        window.location.href = init.urlSelesai;
+                        return;
+                    } catch (e) {
+                        this.statusKirim = 'menunggu';
+                        percobaan++;
+                        const jeda = Math.min(10000, 1000 * 2 ** Math.min(percobaan, 3));
+                        // Tunggu jeda, atau langsung coba lagi begitu koneksi kembali
+                        await new Promise((res) => {
+                            const t = setTimeout(res, jeda);
+                            window.addEventListener('online', () => { clearTimeout(t); res(); }, { once: true });
+                        });
+                    } finally {
+                        clearTimeout(timer);
+                    }
+                }
+            },
+
             // Konfirmasi memakai SweetAlert (dengan cadangan confirm() bila Swal tidak termuat)
             kirim() {
                 const kosong = this.soal.length - this.jumlahTerjawab;
@@ -671,12 +731,7 @@
                     ? 'Masih ada ' + kosong + ' soal belum dijawab. Yakin ingin menyelesaikan ujian?'
                     : 'Yakin ingin menyelesaikan ujian dan mengirim jawaban?';
 
-                const kirimSekarang = () => {
-                    this.menutup = true;
-                    lepasLayar();
-                    this.isiForm();
-                    document.getElementById('form-kirim').submit();
-                };
+                const kirimSekarang = () => { this.kirimAkhir(); };
 
                 if (typeof Swal === 'undefined') {
                     if (confirm(pesan)) kirimSekarang();
@@ -975,6 +1030,20 @@
                     </button>
                 </div>
             </template>
+        </div>
+    </div>
+
+    {{-- Layar tunggu saat mengirim hasil akhir (tetap tampil bila jaringan putus) --}}
+    <div x-show="mengirimAkhir" x-cloak
+         class="fixed inset-0 flex items-center justify-center p-6"
+         style="z-index: 60; background: rgba(23, 32, 51, 0.96);">
+        <div class="bg-white rounded-2xl max-w-md w-full p-7 text-center">
+            <h3 class="text-xl font-bold"
+                x-text="statusKirim === 'menunggu' ? 'Menunggu jaringan' : 'Mengirim jawaban'"></h3>
+            <p class="mt-2 text-sm" style="color: var(--tinta-pudar);"
+               x-text="statusKirim === 'menunggu'
+                   ? 'Jawaban Anda tersimpan di perangkat ini dan akan terkirim otomatis begitu jaringan kembali. Jangan tutup halaman ini.'
+                   : 'Mohon tunggu sebentar...'"></p>
         </div>
     </div>
 
