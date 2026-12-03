@@ -10,6 +10,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SesiUjian extends Model
 {
+    /**
+     * Masa tunggu (detik) setelah waktu habis sebelum sesi ditutup dan dinilai.
+     * Dipakai agar jawaban yang tertahan karena jaringan buruk masih sempat masuk.
+     */
+    public const TOLERANSI_TUTUP_DETIK = 120;
+
     protected $table = 'sesi_ujian';
 
     protected $fillable = [
@@ -82,6 +88,23 @@ class SesiUjian extends Model
             < now()->getTimestamp();
     }
 
+    /** Waktu habis DAN masa tunggu untuk jawaban tertunda sudah lewat */
+    public function lewatToleransi(): bool
+    {
+        return $this->batas_selesai_at->getTimestamp() + self::TOLERANSI_TUTUP_DETIK
+            < now()->getTimestamp();
+    }
+
+    /**
+     * Apakah sesi masih boleh menerima jawaban (termasuk jawaban tertunda
+     * selama masa tunggu). Pakai ini di controller simpan jawaban agar
+     * selaras dengan periksaKedaluwarsa().
+     */
+    public function masihMenerimaJawaban(): bool
+    {
+        return $this->status === 'berlangsung' && ! $this->lewatToleransi();
+    }
+
     public function selesaikan(): void
     {
         if ($this->status === 'selesai') {
@@ -100,7 +123,8 @@ class SesiUjian extends Model
     }
 
     /**
-     * Tutup sesi bila waktunya habis, ujian sudah tidak aktif, atau ujiannya sudah dihapus.
+     * Tutup sesi bila waktunya habis (setelah masa tunggu), ujian sudah tidak aktif,
+     * atau ujiannya sudah dihapus.
      * true = sesi baru saja ditutup.
      */
     public function periksaKedaluwarsa(): bool
@@ -111,7 +135,7 @@ class SesiUjian extends Model
 
         if (
             ! $this->ujian
-            || $this->berakhir()
+            || $this->lewatToleransi()
             || $this->ujian->status !== 'aktif'
         ) {
             $this->selesaikan();
